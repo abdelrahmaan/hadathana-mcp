@@ -1,0 +1,67 @@
+# Publishes this package to PyPI, then its metadata to the official MCP Registry.
+# Runs only on a tag like v0.1.0. Both logins use GitHub OIDC: no stored secret.
+# PyPI needs a trusted publisher for this repo + this workflow + environment "pypi".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write # PyPI Trusted Publishing and the MCP Registry's github-oidc login
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1 # pinned, as the registry docs ask
+      # sha256 of mcp-publisher_linux_amd64.tar.gz v1.8.1, as in the release's
+      # registry_1.8.1_checksums.txt (checked 2026-11-12); change both together
+      MCP_PUBLISHER_SHA256: a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+
+      - name: The tag, pyproject and server.json name the same version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          project=$(uv version --short)
+          listed=$(jq -r '.version' server.json)
+          package=$(jq -r '.packages[0].version' server.json)
+          echo "tag=$tag pyproject=$project server.json=$listed package=$package"
+          test "$tag" = "$project" && test "$tag" = "$listed" && test "$tag" = "$package"
+
+      - name: Test
+        run: |
+          uv run --locked ruff check src tests evals
+          uv run --locked pytest -q
+
+      - name: Build
+        run: uv build
+
+      - name: Publish to PyPI
+        run: uv publish --trusted-publishing always
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+
+      - name: Install mcp-publisher
+        run: |
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o mcp-publisher.tar.gz "$base/mcp-publisher_linux_amd64.tar.gz"
+          curl -fsSL -o mcp-publisher.tar.gz.sigstore.json "$base/mcp-publisher_linux_amd64.tar.gz.sigstore.json"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum --check
+          # Signed by the registry's own release workflow at that tag, through GitHub OIDC
+          cosign verify-blob mcp-publisher.tar.gz \
+            --bundle mcp-publisher.tar.gz.sigstore.json \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+
+      - name: Publish to the MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

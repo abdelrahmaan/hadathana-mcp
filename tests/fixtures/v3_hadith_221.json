@@ -1,0 +1,127 @@
+{
+ "hadith_number": 221,
+ "entries": [
+  {
+   "url": "https://www.bukhari-pedia.net/book/matn_bukhari/375",
+   "hadith_numbers": [
+    221
+   ],
+   "book": "كتاب الوضوء",
+   "chapter": "باب صب الماء على البول في المسجد",
+   "title": "",
+   "topics": [
+    "العلم والتعليم"
+   ],
+   "text": "حدثنا عَبْدانُ ، قالَ: أخبَرَنا عَبْدُ اللهِ ، قالَ: أخبَرَنا يَحْيَى بْنُ سَعِيدٍ ، قالَ: سَمِعْتُ أَنَسَ بْنَ مالِكٍ ، عن النَّبِيِّ صلى الله عليه وسلم.",
+   "sanad": "حدثنا عَبْدانُ ، قالَ: أخبَرَنا عَبْدُ اللهِ ، قالَ: أخبَرَنا يَحْيَى بْنُ سَعِيدٍ ، قالَ: سَمِعْتُ أَنَسَ بْنَ مالِكٍ ، عن النَّبِيِّ صلى الله عليه وسلم.",
+   "matn": "عن النَّبِيِّ صلى الله عليه وسلم.",
+   "tawabi": null,
+   "chains": [
+    {
+     "chain_id": "chain_1",
+     "type": "primary",
+     "links": [
+      {
+       "narrator_id": 768,
+       "name": "عَبْدانُ",
+       "display_name": "عَبْدانُ",
+       "transmission": "حـدثنا",
+       "transmission_type": "unknown",
+       "is_explicit_hearing": false,
+       "role": "narrator"
+      },
+      {
+       "narrator_id": 768,
+       "name": "عَبْدُ اللهِ",
+       "display_name": "عَبْدانُ",
+       "transmission": "أخبَرَنا",
+       "transmission_type": "samaa_or_ard",
+       "is_explicit_hearing": true,
+       "role": "narrator"
+      },
+      {
+       "narrator_id": 1663,
+       "name": "يَحْيَى بْنُ سَعِيدٍ",
+       "display_name": "يَحْيَى بْنُ سَعِيدٍ الأَنْصارِيُّ",
+       "transmission": "أخبَرَنا",
+       "transmission_type": "samaa_or_ard",
+       "is_explicit_hearing": true,
+       "role": "narrator"
+      },
+      {
+       "narrator_id": 136,
+       "name": "أَنَسَ بْنَ مالِكٍ",
+       "display_name": "أَنَسٍ",
+       "transmission": "سَمِعْتُ",
+       "transmission_type": "unknown",
+       "is_explicit_hearing": false,
+       "role": "lead"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "url": "https://www.bukhari-pedia.net/book/matn_bukhari/377",
+   "hadith_numbers": [
+    221
+   ],
+   "book": "كتاب الوضوء",
+   "chapter": "باب يهريق الماء على البول",
+   "title": "",
+   "topics": [
+    "الطهارة",
+    "الأخلاق والآداب",
+    "البر والرحمة"
+   ],
+   "text": "221م_ حدثنا خالِدٌ ، قالَ: وَحَدَّثَنا سُلَيْمانُ ، عن يَحْيَى بْنِ سَعِيدٍ قالَ: سَمِعْتُ أَنَسَ بْنَ مالِكٍ قالَ: جاءَ أَعْرابِيٌّ، فَبالَ في طائِفَةِ المَسْجِدِ، فَزَجَرَهُ النَّاسُ، فَنَهاهُمُ النَّبِيُّ صلى الله عليه وسلم، فَلَمَّا قَضَىَ بَوْلَهُ، أَمَرَ النَّبِيُّ صلى الله عليه وسلم بِذَنُوبٍ مِنْ ماءٍ، فَأُهْرِيقَ عَلَيْهِ.",
+   "sanad": "حدثنا خالد قال: وحدثنا سليمان عن يحيى بن سعيد قال: سمعت أنس بن مالك قال:",
+   "matn": "جاء أعرابي، فبال في طائفة المسجد، فزجره الناس، فنهاهم النبي صلى الله عليه وسلم، فلما قضى بوله، أمر النبي صلى الله عليه وسلم بذنوب من ماء، فأهريق عليه.",
+   "tawabi": null,
+   "chains": [
+    {
+     "chain_id": "chain_1",
+     "type": "primary",
+     "links": [
+      {
+       "narrator_id": 365,
+       "name": "خالِدٌ",
+       "display_name": "خالِدُ بْنُ مَخْلَدٍ",
+       "transmission": "حـدثنا",
+       "transmission_type": "samaa",
+       "is_explicit_hearing": true,
+       "role": "narrator"
+      },
+      {
+       "narrator_id": 558,
+       "name": "سُلَيْمانُ",
+       "display_name": "سُلَيْمانُ بْنُ بِلالٍ",
+       "transmission": "حـدثنا",
+       "transmission_type": "samaa",
+       "is_explicit_hearing": true,
+       "role": "narrator"
+      },
+      {
+       "narrator_id": 1663,
+       "name": "يَحْيَى بْنِ سَعِيدٍ",
+       "display_name": "يَحْيَى بْنُ سَعِيدٍ الأَنْصارِيُّ",
+       "transmission": "عن",
+       "transmission_type": "anana",
+       "is_explicit_hearing": false,
+       "role": "narrator"
+      },
+      {
+       "narrator_id": 136,
+       "name": "أَنَسَ بْنَ مالِكٍ",
+       "display_name": "أَنَسٍ",
+       "transmission": "سَمِعْتُ",
+       "transmission_type": "samaa",
+       "is_explicit_hearing": true,
+       "role": "lead"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
