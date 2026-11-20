@@ -63,3 +63,7 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 ## Source
 
 [github.com/abdelrahmaan/hadathna-mcp](https://github.com/abdelrahmaan/hadathna-mcp).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
