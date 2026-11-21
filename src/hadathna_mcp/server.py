@@ -136,6 +136,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         """
         page = await api_of(ctx).get_page(
             "/api/v3/hadiths",
+            tool="search_hadiths",
             query=query,
             narrator_id=narrator_id,
             book=book,
@@ -165,7 +166,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         A number can sit in more than one entry (221, 4952 and 5472 do), and an entry
         can hold several consecutive hadiths; hadith_numbers lists them all.
         """
-        detail = await api_of(ctx).get(f"/api/v3/hadiths/{number}")
+        detail = await api_of(ctx).get(f"/api/v3/hadiths/{number}", tool="get_hadith")
         if detail is None:
             raise ToolError(
                 f"No entry holds hadith number {number}. Numbers run "
@@ -192,7 +193,11 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
     ) -> NarratorSearchResult:
         """Find narrators by name, to get the narrator_id the other tools take."""
         page = await api_of(ctx).get_page(
-            "/api/v3/narrators", name=name, skip=offset, limit=limit
+            "/api/v3/narrators",
+            tool="search_narrators",
+            name=name,
+            skip=offset,
+            limit=limit,
         )
         return NarratorSearchResult(
             total=page["total"],
@@ -217,7 +222,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         Teachers and students are ranked by the hadiths they share with this narrator.
         """
         narrator = await api_of(ctx).get(
-            f"/api/v3/narrators/{narrator_id}", limit=limit
+            f"/api/v3/narrators/{narrator_id}", tool="get_narrator", limit=limit
         )
         if narrator is None:
             raise ToolError(
@@ -235,7 +240,9 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
 
         Long: call it only when the user asks about the narrator's life or reliability.
         """
-        biography = await api_of(ctx).get(f"/api/v3/narrators/{narrator_id}/biography")
+        biography = await api_of(ctx).get(
+            f"/api/v3/narrators/{narrator_id}/biography", tool="get_narrator_biography"
+        )
         if biography is None:
             raise ToolError(
                 f"No biography for narrator_id {narrator_id}. Either the id is wrong "
@@ -252,7 +259,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         Use it to find the exact topic name before search_hadiths(topic=...), which
         matches the name exactly.
         """
-        page = await api_of(ctx).get_page("/api/v3/topics")
+        page = await api_of(ctx).get_page("/api/v3/topics", tool="list_topics")
         return TopicList.model_validate(page)
 
     return mcp
