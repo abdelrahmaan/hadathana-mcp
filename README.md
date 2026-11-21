@@ -60,6 +60,12 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 |---|---|---|
 | `HADATHNA_API_URL` | `https://api.hadathana.app` | Point at another copy of the API, such as a local one |
 
+## What it sends
+
+Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` and
+`X-MCP-Tool: <tool name>`, so the API can count calls per tool and version. Nothing
+else is sent: not your question, not the model's text, no identifier.
+
 ## Source
 
 [github.com/abdelrahmaan/hadathna-mcp](https://github.com/abdelrahmaan/hadathna-mcp).
