@@ -25,6 +25,9 @@ services:
     # No ports: Traefik reaches the container by name over the shared network.
     networks:
       - traefik
+      # The API's own internal network: the only path to the API, so the API's limiter
+      # trusts this container by that network's range and nothing else.
+      - api_internal
 
     mem_limit: 256m
     cpus: 0.5
@@ -81,3 +84,6 @@ networks:
   traefik:
     external: true
     name: n8n_default
+  api_internal:
+    external: true
+    name: ${MCP_INTERNAL_NETWORK}

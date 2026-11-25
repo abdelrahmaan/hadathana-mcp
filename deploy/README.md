@@ -132,3 +132,18 @@ mcp-prod up -d
 
 The server keeps no session state, so `up -d` drops no conversation: a client's next
 request is a fresh one and works against the new container.
+
+## The API's internal network
+
+The MCP reaches the API only over an internal Docker network the API's compose creates (no Traefik on
+it, no route out), by the API's alias there; the API trusts that network's range alone for its
+per-IP limit, so the MCP's users are limited by Traefik in front of the MCP, not lumped into one IP.
+
+| | dev | prod |
+|---|---|---|
+| Network (`MCP_INTERNAL_NETWORK`) | `hadathana-mcp-dev-internal`, 10.77.1.0/24 | `hadathana-mcp-prod-internal`, 10.77.2.0/24 |
+| API alias (`HADATHNA_API_URL`) | `http://hadathana-api-dev-internal:8001` | `http://hadathana-api-prod-internal:8000` |
+| API setting | `RATE_LIMIT_TRUSTED_CIDRS=10.77.1.0/24` | `RATE_LIMIT_TRUSTED_CIDRS=10.77.2.0/24` |
+
+Dev is in the backend's `docker-compose.devvps.yml`. Prod needs the same block in its
+`docker-compose.prod.yml` before the prod endpoint starts; start the API first so the network exists.
