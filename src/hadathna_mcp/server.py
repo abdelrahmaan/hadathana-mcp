@@ -1,11 +1,13 @@
 """The Hadathna MCP server: read-only tools over Sahih al-Bukhari.
 
 Run it with `uv run hadathna-mcp` (stdio) or `uv run hadathna-mcp --http`
-(Streamable HTTP on localhost). The API it reads is HADATHNA_API_URL.
+(Streamable HTTP; 127.0.0.1:8765 unless HADATHNA_HTTP_HOST and
+HADATHNA_HTTP_PORT say otherwise). The API it reads is HADATHNA_API_URL.
 """
 
 import argparse
-from collections.abc import AsyncIterator
+import functools
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -16,7 +18,10 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 
+from . import serving
 from .api import HadathnaAPI, new_http_client, package_version
 from .models import (
     Biography,
@@ -171,16 +176,42 @@ def paged_biography(data: dict[str, Any], source: str, offset: int) -> Biography
 @dataclass
 class AppContext:
     api: HadathnaAPI
+    slots: serving.Slots
 
 
-def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext]:
-    """Build the server. Tests pass an `http` client whose transport is a fake API."""
+ToolFunction = Callable[..., Awaitable[Any]]
+
+
+def capped(func: ToolFunction) -> ToolFunction:
+    """Hold one of the server's slots for the whole call, or fail it as busy.
+
+    A ToolError raised here reaches the model as the tool's own error, the same
+    as one raised in the body; the call never starts waiting on the API.
+    """
+
+    @functools.wraps(func)
+    async def wrapper(ctx: Context[AppContext], *args: Any, **kwargs: Any) -> Any:
+        async with ctx.request_context.lifespan_context.slots.hold():
+            return await func(ctx, *args, **kwargs)
+
+    return wrapper
+
+
+def create_server(
+    http: httpx.AsyncClient | None = None, *, slot_wait: float = serving.SLOT_WAIT_SECONDS
+) -> MCPServer[AppContext]:
+    """Build the server. Tests pass an `http` client whose transport is a fake API.
+
+    `slot_wait` is how long a tool call waits for a free slot; the default is the
+    10 seconds the deployed server uses, and tests shorten it to stay fast.
+    """
+    slots = serving.Slots(limit=serving.max_concurrent(), wait=slot_wait)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer[AppContext]) -> AsyncIterator[AppContext]:
         client = http or new_http_client()
         try:
-            yield AppContext(api=HadathnaAPI(client))
+            yield AppContext(api=HadathnaAPI(client), slots=slots)
         finally:
             if http is None:
                 await client.aclose()
@@ -192,10 +223,16 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         lifespan=lifespan,
     )
 
+    @mcp.custom_route("/health", methods=["GET"])
+    async def health(_: Request) -> Response:
+        """The container's healthcheck: 200 while this process can answer."""
+        return JSONResponse({"status": "ok", "version": package_version()})
+
     def api_of(ctx: Context[AppContext]) -> HadathnaAPI:
         return ctx.request_context.lifespan_context.api
 
     @mcp.tool(annotations=READ_ONLY)
+    @capped
     async def search_hadiths(
         ctx: Context[AppContext],
         query: Annotated[
@@ -254,6 +291,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         )
 
     @mcp.tool(annotations=READ_ONLY)
+    @capped
     async def get_hadith(
         ctx: Context[AppContext],
         number: Annotated[
@@ -281,6 +319,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         return HadithNumberEntries.model_validate(detail)
 
     @mcp.tool(annotations=READ_ONLY)
+    @capped
     async def search_narrators(
         ctx: Context[AppContext],
         name: Annotated[
@@ -317,6 +356,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         )
 
     @mcp.tool(annotations=READ_ONLY)
+    @capped
     async def get_narrator(
         ctx: Context[AppContext],
         narrator_id: Annotated[int, Field(ge=1, description="From search_narrators.")],
@@ -341,6 +381,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         return Narrator.model_validate(narrator)
 
     @mcp.tool(annotations=READ_ONLY)
+    @capped
     async def get_narrator_biography(
         ctx: Context[AppContext],
         narrator_id: Annotated[int, Field(ge=1, description="From search_narrators.")],
@@ -392,6 +433,7 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
         return shape_biography(biography, source=source, offset=offset)
 
     @mcp.tool(annotations=READ_ONLY)
+    @capped
     async def list_topics(ctx: Context[AppContext]) -> TopicList:
         """List the topics hadiths are tagged with, and how many entries carry each.
 
@@ -406,25 +448,43 @@ def create_server(http: httpx.AsyncClient | None = None) -> MCPServer[AppContext
 
 mcp = create_server()
 
-HTTP_HOST = "127.0.0.1"  # no auth yet: never listen beyond this machine
-HTTP_PORT = 8765  # clear of the API's 8000 (prod) and 8001 (dev)
-
 
 def run_options(argv: list[str] | None = None) -> tuple[str, dict[str, Any]]:
-    """The transport and its options, from the command line."""
+    """The transport and its options, from the environment and the command line.
+
+    HTTP is stateless with JSON responses: the server keeps nothing between
+    requests, so a restart or a second replica loses no session, and a call's
+    answer arrives as one JSON body instead of a stream to hold open through
+    the proxy. The Host check comes from HADATHNA_ALLOWED_HOSTS; unset leaves
+    the mcp package's own default.
+    """
     parser = argparse.ArgumentParser(prog="hadathna-mcp")
     parser.add_argument(
         "--http",
         action="store_true",
-        help=f"serve Streamable HTTP on http://{HTTP_HOST}:<port>/mcp instead of stdio",
+        help="serve Streamable HTTP on /mcp instead of stdio",
     )
-    parser.add_argument("--port", type=int, help=f"with --http (default {HTTP_PORT})")
+    parser.add_argument(
+        "--port", type=int, help=f"with --http (default {serving.HTTP_PORT})"
+    )
     args = parser.parse_args(argv)
     if not args.http:
         if args.port is not None:
             parser.error("--port needs --http")
         return "stdio", {}
-    return "streamable-http", {"host": HTTP_HOST, "port": args.port or HTTP_PORT}
+    try:
+        host = serving.http_host()
+        port = args.port or serving.http_port()
+        security = serving.transport_security()
+    except ValueError as error:
+        parser.error(str(error))
+    return "streamable-http", {
+        "host": host,
+        "port": port,
+        "stateless_http": True,
+        "json_response": True,
+        "transport_security": security,
+    }
 
 
 def main() -> None:

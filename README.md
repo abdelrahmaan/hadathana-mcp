@@ -65,11 +65,46 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 |---|---|---|
 | `HADATHNA_API_URL` | `https://api.hadathana.app` | Point at another copy of the API, such as a local one |
 | `HADATHNA_SITE_URL` | `https://www.hadathana.app` | Point `page_url` at another copy of the site |
+| `HADATHNA_HTTP_HOST` | `127.0.0.1` | Address for `--http`; the container sets `0.0.0.0` |
+| `HADATHNA_HTTP_PORT` | `8765` | Port for `--http`; `--port` wins over it |
+| `HADATHNA_ALLOWED_HOSTS` | the package's default | Host headers `--http` accepts, comma-separated, such as `mcp.hadathana.app,mcp-dev.hadathana.app` |
+| `HADATHNA_MAX_CONCURRENT` | `16` | Tool calls that may run at once; one that waits over 10 seconds for a slot is told to retry |
 
 ## Remote
 
-A hosted endpoint is coming; there is no public URL yet. Until then the server runs on
-your machine, over stdio, or `hadathna-mcp --http` for Streamable HTTP on localhost.
+`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same six tools, no
+sign-in and no key. It is public and read-only, rate limited per client, and the
+container holds no secret — it reaches only the public API.
+
+**claude.ai** — Customize > Connectors > Add custom connector, URL
+`https://mcp.hadathana.app/mcp`, Authentication «No sign in».
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http hadathna https://mcp.hadathana.app/mcp
+```
+
+**Cursor** (the `mcpServers` block of the client's config)
+
+```json
+{
+  "mcpServers": {
+    "hadathna": { "url": "https://mcp.hadathana.app/mcp" }
+  }
+}
+```
+
+**Codex**
+
+```bash
+codex mcp add hadathna --url https://mcp.hadathana.app/mcp
+```
+
+**ChatGPT** — on Business, Enterprise and Edu plans, add it as a custom MCP server with
+URL `https://mcp.hadathana.app/mcp` and **No authentication**.
+
+The same server runs on your machine over stdio, as installed above.
 
 ## What it sends
 

@@ -1,0 +1,81 @@
+# The hosted MCP endpoint: one container, behind the Traefik that already runs on
+# this VPS, on Traefik's own network. One file for both environments:
+#
+#   docker compose -p hadathna-mcp-dev  --env-file deploy/dev.env  -f deploy/docker-compose.yml up -d
+#   docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -f deploy/docker-compose.yml up -d
+#
+# Nothing here is a secret: the server holds no key and reaches only the public API
+# over HTTPS, so both env files are committed.
+
+services:
+  hadathna-mcp:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${MCP_IMAGE:-hadathna-mcp:local}
+    container_name: ${CONTAINER_NAME:-hadathna-mcp}
+    restart: unless-stopped
+
+    environment:
+      HADATHNA_API_URL: ${HADATHNA_API_URL}
+      HADATHNA_SITE_URL: ${HADATHNA_SITE_URL}
+      HADATHNA_ALLOWED_HOSTS: ${HADATHNA_ALLOWED_HOSTS}
+      HADATHNA_HTTP_HOST: 0.0.0.0
+
+    # No ports: Traefik reaches the container by name over the shared network.
+    networks:
+      - traefik
+
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    # A list, not a mapping: compose interpolates list strings but not keys.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=n8n_default"
+
+      - "traefik.http.routers.${MCP_ROUTER}.rule=Host(`${MCP_HOST}`)"
+      - "traefik.http.routers.${MCP_ROUTER}.entrypoints=websecure"
+      - "traefik.http.routers.${MCP_ROUTER}.tls=true"
+      - "traefik.http.routers.${MCP_ROUTER}.tls.certresolver=mytlschallenge"
+      - "traefik.http.routers.${MCP_ROUTER}.middlewares=${MCP_MIDDLEWARES}"
+      - "traefik.http.services.${MCP_ROUTER}.loadbalancer.server.port=8765"
+
+      # Per client IP: 300 requests a minute, 100 of them at once. Generous on
+      # purpose: claude.ai and ChatGPT call from their own servers, so every one of
+      # their users arrives from the same few IPs.
+      - "traefik.http.middlewares.${MCP_ROUTER}-ratelimit.ratelimit.average=300"
+      - "traefik.http.middlewares.${MCP_ROUTER}-ratelimit.ratelimit.period=1m"
+      - "traefik.http.middlewares.${MCP_ROUTER}-ratelimit.ratelimit.burst=100"
+
+      # 32 requests in flight for the whole router, not per client:
+      # sourceCriterion requestHost groups every caller under the one host routed here.
+      - "traefik.http.middlewares.${MCP_ROUTER}-inflight.inflightreq.amount=32"
+      - "traefik.http.middlewares.${MCP_ROUTER}-inflight.inflightreq.sourcecriterion.requesthost=true"
+
+      # dev only: deploy/dev.env ends MCP_MIDDLEWARES with this one.
+      - "traefik.http.middlewares.${MCP_ROUTER}-noindex.headers.customresponseheaders.X-Robots-Tag=noindex"
+
+networks:
+  traefik:
+    external: true
+    name: n8n_default
