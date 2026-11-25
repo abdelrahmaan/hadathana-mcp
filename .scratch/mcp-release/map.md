@@ -26,6 +26,8 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Decisions so far
 
+- [Remote clients](issues/01-remote-clients.md): claude.ai (Free included), Claude Code and ChatGPT (Business/Enterprise) all take an authless remote server; auth is optional in the spec.
+
 ## Not yet specified
 
 - How usage is counted and shown (the `X-MCP-Tool` header exists on branch feat-usage-headers, not on main).
