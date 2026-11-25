@@ -25,6 +25,7 @@ compared, and hadith numbers compare as whole tokens: 221 is not found inside
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.parse
@@ -67,6 +68,23 @@ URL_RE = re.compile(r"https?://[^\s<>\"'`\]\)]+", re.IGNORECASE)
 URL_TRAILING = ".,;:!?؟،؛»«"
 
 TOOL_PREFIX = "mcp__hadathna__"
+
+# Where the server's page_url points: the site's own page for a hadith or a narrator.
+# Set HADATHNA_SITE_URL to run the same derivation against a dev site.
+SITE_URL = (
+    os.environ.get("HADATHNA_SITE_URL") or "https://www.hadathana.app"
+).rstrip("/")
+
+
+def hadith_page(number: int) -> str:
+    """The Hadathana page a reader opens for a hadith number: the server's page_url."""
+    return f"{SITE_URL}/hadith/{number}"
+
+
+def narrator_page(narrator_id: int) -> str:
+    """The Hadathana page a reader opens for a narrator: the server's page_url."""
+    return f"{SITE_URL}/narrator/{narrator_id}"
+
 
 TOOL_NAMES = {
     "search_hadiths",
@@ -275,12 +293,12 @@ def _require(condition: bool, message: str) -> None:
 
 
 def validate_tasks(tasks: list[dict[str, Any]]) -> None:
-    """The shape the brief fixes: 20 tasks, 10 multi-step, typed checks only."""
-    _require(len(tasks) == 20, f"expected 20 tasks, got {len(tasks)}")
+    """The shape the brief fixes: 21 tasks, 11 multi-step, typed checks only."""
+    _require(len(tasks) == 21, f"expected 21 tasks, got {len(tasks)}")
     ids = [task.get("id") for task in tasks]
     _require(len(set(ids)) == len(ids), "task ids are not unique")
     multi_step = sum("multi-step" in task.get("covers", []) for task in tasks)
-    _require(multi_step == 10, f"expected 10 multi-step tasks, got {multi_step}")
+    _require(multi_step == 11, f"expected 11 multi-step tasks, got {multi_step}")
 
     for task in tasks:
         task_id = task.get("id")
@@ -516,6 +534,9 @@ PROBES: dict[str, list[Probe]] = {
             invariants={"min_sources": 1},
         ),
     ],
+    "narrator-before-umar": [
+        Probe("/api/v3/hadiths/1", kind="hadith", invariants={"entries": 1}),
+    ],
     "book-count": [
         Probe(
             "/api/v3/hadiths",
@@ -690,6 +711,9 @@ def _ingest(
         for item in items:
             if item.get("url"):
                 facts.urls.add(str(item["url"]))
+            numbers = item.get("hadith_numbers") or []
+            if numbers:
+                facts.urls.add(hadith_page(int(numbers[0])))
             for key in ("book", "chapter", "title"):
                 if item.get(key):
                     facts.text.append(str(item[key]))
@@ -697,15 +721,24 @@ def _ingest(
         _check_invariants(probe, status, data, page_numbers)
     elif kind == "hadith":
         facts.numbers.add(int(data["hadith_number"]))
+        facts.urls.add(hadith_page(int(data["hadith_number"])))
         entries = data.get("entries") or []
         for entry in entries:
-            facts.numbers.update(int(number) for number in entry.get("hadith_numbers") or [])
+            numbers = [int(number) for number in entry.get("hadith_numbers") or []]
+            facts.numbers.update(numbers)
+            if numbers:
+                facts.urls.add(hadith_page(numbers[0]))
             if entry.get("url"):
                 facts.urls.add(str(entry["url"]))
             for key in ("book", "chapter", "title"):
                 if entry.get(key):
                     facts.text.append(str(entry[key]))
             facts.text.extend(str(topic) for topic in entry.get("topics") or [])
+            for chain in entry.get("chains") or []:
+                for link in chain.get("links") or []:
+                    for key in ("name", "display_name"):
+                        if link.get(key):
+                            facts.text.append(str(link[key]))
         _check_invariants(probe, status, data)
     elif kind == "topics":
         items = data.get("items") or []
@@ -720,12 +753,14 @@ def _ingest(
         items = data.get("items") or []
         for item in items:
             facts.narrator_ids.add(int(item["narrator_id"]))
+            facts.urls.add(narrator_page(int(item["narrator_id"])))
             for key in ("full_name", "name_in_chain", "rank"):
                 if item.get(key):
                     facts.text.append(str(item[key]))
         _check_invariants(probe, status, data)
     elif kind == "narrator":
         facts.narrator_ids.add(int(data["narrator_id"]))
+        facts.urls.add(narrator_page(int(data["narrator_id"])))
         for field_name in probe.fields:
             if field_name not in data:
                 raise PrecheckError(
@@ -739,6 +774,7 @@ def _ingest(
         _check_invariants(probe, status, data)
     elif kind == "biography":
         facts.narrator_ids.add(int(data["narrator_id"]))
+        facts.urls.add(narrator_page(int(data["narrator_id"])))
         if data.get("url"):
             facts.urls.add(str(data["url"]))
         for source in data.get("sources") or []:

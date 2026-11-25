@@ -30,18 +30,23 @@ CASES = [
         "v3_hadiths_search.json",
         HadithSearchResult,
         {"results": "items"},
-        {"offset", "next_offset"},
+        {"offset", "next_offset", "page_url"},
     ),
-    ("v3_hadith_4.json", HadithNumberEntries, {}, set()),
-    ("v3_hadith_221.json", HadithNumberEntries, {}, set()),
+    ("v3_hadith_4.json", HadithNumberEntries, {}, {"page_url", "summary"}),
+    ("v3_hadith_221.json", HadithNumberEntries, {}, {"page_url", "summary"}),
     (
         "v3_narrators_search.json",
         NarratorSearchResult,
         {"results": "items"},
-        {"offset", "next_offset"},
+        {"offset", "next_offset", "page_url"},
     ),
-    ("v3_narrator.json", Narrator, {}, set()),
-    ("v3_biography.json", Biography, {}, set()),
+    ("v3_narrator.json", Narrator, {}, {"page_url"}),
+    (
+        "v3_biography.json",
+        Biography,
+        {},
+        {"page_url", "omitted_sources", "offset", "next_offset", "length", "truncated"},
+    ),
     ("v3_topics.json", TopicList, {}, set()),
 ]
 
@@ -76,7 +81,7 @@ def missing_fields(
         items = data[key]
         if items:
             missing += missing_fields(
-                item_model, items[0], {}, set(), f"{path}{name}[0]."
+                item_model, items[0], {}, derived, f"{path}{name}[0]."
             )
     return missing
 

@@ -1,10 +1,13 @@
 """What each tool returns: the v3 API's JSON, in the fields a model must act on.
 
 A model may leave a v3 field out; it never renames one, so every field here carries a
-name the API sends. Terms follow GLOSSARY.md.
+name the API sends. Fields the server derives from a response are marked as such in
+their description. Terms follow GLOSSARY.md.
 """
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .links import hadith_page_url, narrator_page_url
 
 
 class V3Model(BaseModel):
@@ -37,18 +40,53 @@ class ChainLink(V3Model):
     )
 
 
+def chain_summary(links: list[ChainLink]) -> str:
+    """The chain in words: each name, then the word that leads to the next link.
+
+    The word of transmission sits before the name it belongs to in the sanad, so a
+    link is followed by the next link's transmission word, or «عن» when that link
+    has none. The last link closes the summary, with no word after it.
+    """
+    if not links:
+        return ""
+    parts: list[str] = []
+    for link, following in zip(links, links[1:]):
+        parts += [link.name, (following.transmission or "").strip() or "عن"]
+    parts.append(links[-1].name)
+    return " ".join(parts)
+
+
 class Chain(V3Model):
     chain_id: str
     type: str = Field(description="primary, nested or follow_up.")
     links: list[ChainLink] = Field(
         description="In order, from al-Bukhari's teacher back to the source."
     )
+    summary: str = Field(
+        default="",
+        description=(
+            "The chain in words, from al-Bukhari's teacher to the last link: each "
+            "narrator, then the transmission word that leads to the next link."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _fill_summary(self) -> "Chain":
+        if not self.summary:
+            self.summary = chain_summary(self.links)
+        return self
 
 
 class EntrySummary(V3Model):
     """One entry found by a search: its matn in full, without its chains."""
 
-    url: str = Field(description="The entry's page on bukhari-pedia.net, to cite.")
+    url: str = Field(
+        description="The entry's page on bukhari-pedia.net, where the text came from."
+    )
+    page_url: str = Field(
+        default="",
+        description="The entry's page on Hadathana, the reader's page to cite.",
+    )
     hadith_numbers: list[int] = Field(
         description="The hadith numbers this entry holds. Pass any of them to get_hadith."
     )
@@ -59,6 +97,12 @@ class EntrySummary(V3Model):
         default_factory=list, description="Pass one to search_hadiths(topic=...)."
     )
     matn: str = Field(description="The matn in full.")
+
+    @model_validator(mode="after")
+    def _fill_page_url(self) -> "EntrySummary":
+        if not self.page_url and self.hadith_numbers:
+            self.page_url = hadith_page_url(self.hadith_numbers[0])
+        return self
 
 
 class HadithSearchResult(V3Model):
@@ -74,7 +118,13 @@ class HadithSearchResult(V3Model):
 class Entry(V3Model):
     """A whole entry: one hadith, or several consecutive ones shown together."""
 
-    url: str = Field(description="The entry's page on bukhari-pedia.net, to cite.")
+    url: str = Field(
+        description="The entry's page on bukhari-pedia.net, where the text came from."
+    )
+    page_url: str = Field(
+        default="",
+        description="The entry's page on Hadathana, the reader's page to cite.",
+    )
     hadith_numbers: list[int] = Field(
         description="The hadith numbers this entry holds."
     )
@@ -82,13 +132,16 @@ class Entry(V3Model):
     chapter: str
     title: str = ""
     topics: list[str] = Field(default_factory=list)
-    text: str = Field(
-        description="The fully voweled original text, as the source wrote it."
-    )
     sanad: str
     matn: str
     tawabi: str | None = None
     chains: list[Chain]
+
+    @model_validator(mode="after")
+    def _fill_page_url(self) -> "Entry":
+        if not self.page_url and self.hadith_numbers:
+            self.page_url = hadith_page_url(self.hadith_numbers[0])
+        return self
 
 
 class HadithNumberEntries(V3Model):
@@ -103,11 +156,21 @@ class HadithNumberEntries(V3Model):
 
 class NarratorSummary(V3Model):
     narrator_id: int = Field(description="Pass to get_narrator or search_hadiths.")
+    page_url: str = Field(
+        default="",
+        description="The narrator's page on Hadathana, the reader's page to cite.",
+    )
     full_name: str | None = None
     name_in_chain: str = Field(description="How chains usually name this narrator.")
     rank: str | None = Field(
         default=None, description="The narrator's grade, such as صحابي or ثقة."
     )
+
+    @model_validator(mode="after")
+    def _fill_page_url(self) -> "NarratorSummary":
+        if not self.page_url:
+            self.page_url = narrator_page_url(self.narrator_id)
+        return self
 
 
 class NarratorSearchResult(V3Model):
@@ -122,10 +185,20 @@ class NarratorSearchResult(V3Model):
 
 class RelatedNarrator(V3Model):
     narrator_id: int = Field(description="Pass to get_narrator.")
+    page_url: str = Field(
+        default="",
+        description="The narrator's page on Hadathana, the reader's page to cite.",
+    )
     name: str
     shared_hadiths: int = Field(
         description="Distinct hadiths in which the two are next to each other in a chain."
     )
+
+    @model_validator(mode="after")
+    def _fill_page_url(self) -> "RelatedNarrator":
+        if not self.page_url:
+            self.page_url = narrator_page_url(self.narrator_id)
+        return self
 
 
 class Narrator(NarratorSummary):
@@ -148,15 +221,62 @@ class Narrator(NarratorSummary):
 
 class BiographySource(V3Model):
     source: str = Field(description="The classical book the text comes from.")
-    text: str
+    text: str = Field(
+        description=(
+            "The text; its end when the source is longer than the per-source limit, "
+            "with … where its start was cut."
+        )
+    )
+    length: int = Field(
+        default=0, description="The full text's characters, before any cut."
+    )
+    truncated: bool = Field(
+        default=False, description="True when text is not the whole source."
+    )
+
+    @model_validator(mode="after")
+    def _fill_length(self) -> "BiographySource":
+        if not self.length:
+            self.length = len(self.text)
+        return self
 
 
 class Biography(V3Model):
     narrator_id: int
-    url: str = Field(description="The narrator's page on bukhari-pedia.net, to cite.")
-    sources: list[BiographySource] = Field(
-        description="What each book of tarajim says about the narrator, in full."
+    url: str = Field(
+        description="The narrator's page on bukhari-pedia.net, where the text came from."
     )
+    page_url: str = Field(
+        default="",
+        description="The narrator's page on Hadathana, the reader's page to cite.",
+    )
+    sources: list[BiographySource] = Field(
+        description=(
+            "What each book of tarajim says, in order; each text is the end of its "
+            "source, at most the per-source limit."
+        )
+    )
+    omitted_sources: list[str] = Field(
+        default_factory=list,
+        description="Sources the total budget left out; read one with source=.",
+    )
+    offset: int = Field(
+        default=0,
+        description="With `source`: characters into it that this page starts at; 0 otherwise.",
+    )
+    next_offset: int | None = Field(
+        default=None,
+        description=(
+            "With `source`: pass as offset for the next page; null when the source "
+            "ends or no source was chosen."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _fill_page_url(self) -> "Biography":
+        if not self.page_url:
+            self.page_url = narrator_page_url(self.narrator_id)
+        return self
 
 
 # --- topics ----------------------------------------------------------------

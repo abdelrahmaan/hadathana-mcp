@@ -12,16 +12,21 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 
 | Tool | What it does |
 |---|---|
-| `search_hadiths` | Search by words in the text, narrator, book or topic |
-| `get_hadith` | The whole entry for a hadith number: sanad, matn, tawabi, chains |
-| `search_narrators` | Find a narrator's `narrator_id` by name |
-| `get_narrator` | Name, rank, hadith count, top teachers and students |
-| `get_narrator_biography` | What the classical tarajim books say, source by source |
+| `search_hadiths` | Search by words in the text, narrator, book or topic; each entry carries its `page_url` |
+| `get_hadith` | The whole entry for a hadith number: sanad, matn, tawabi, chains (each with a `summary` in words) and its `page_url` |
+| `search_narrators` | Find a narrator's `narrator_id` by name; each result carries its `page_url` |
+| `get_narrator` | Name, rank, hadith count, top teachers and students, each with `page_url` |
+| `get_narrator_biography` | What the classical tarajim books say, source by source: each source keeps its end within a per-source limit and a total budget; `source` and `offset` read one source fully in pages |
 | `list_topics` | The topics hadiths are tagged with |
 
 All tools are read-only. Inputs are Arabic; diacritics and hamza forms do not matter.
 
-The evals in `evals/` score 20 Arabic questions end to end — the answer, the tools called and
+`page_url` is the reader's page on Hadathana (`https://www.hadathana.app/hadith/…` or
+`/narrator/…`), the link to cite; the `url` is the source page the text came from.
+Each chain's `summary` reads the chain in order, from al-Bukhari's teacher to the
+last link, without adding a name the data does not hold.
+
+The evals in `evals/` score 21 Arabic questions end to end — the answer, the tools called and
 the bytes those tools returned — without an LLM judge; `evals/README.md` shows how to run them.
 
 ## Install
@@ -31,7 +36,7 @@ It needs [uv](https://docs.astral.sh/uv/). `uvx` downloads and runs the one vers
 **Claude Code**
 
 ```bash
-claude mcp add hadathna -- uvx hadathna-mcp@0.1.0
+claude mcp add hadathna -- uvx hadathna-mcp@0.2.0
 ```
 
 **Claude Desktop, Cursor, VS Code** (the `mcpServers` block of the client's config)
@@ -39,7 +44,7 @@ claude mcp add hadathna -- uvx hadathna-mcp@0.1.0
 ```json
 {
   "mcpServers": {
-    "hadathna": { "command": "uvx", "args": ["hadathna-mcp@0.1.0"] }
+    "hadathna": { "command": "uvx", "args": ["hadathna-mcp@0.2.0"] }
   }
 }
 ```
@@ -49,7 +54,7 @@ claude mcp add hadathna -- uvx hadathna-mcp@0.1.0
 ```toml
 [mcp_servers.hadathna]
 command = "uvx"
-args = ["hadathna-mcp@0.1.0"]
+args = ["hadathna-mcp@0.2.0"]
 ```
 
 Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو أبو هريرة؟».
@@ -59,6 +64,12 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 | Variable | Default | Use |
 |---|---|---|
 | `HADATHNA_API_URL` | `https://api.hadathana.app` | Point at another copy of the API, such as a local one |
+| `HADATHNA_SITE_URL` | `https://www.hadathana.app` | Point `page_url` at another copy of the site |
+
+## Remote
+
+A hosted endpoint is coming; there is no public URL yet. Until then the server runs on
+your machine, over stdio, or `hadathna-mcp --http` for Streamable HTTP on localhost.
 
 ## What it sends
 

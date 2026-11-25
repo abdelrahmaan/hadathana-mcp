@@ -7,17 +7,24 @@
     "url": "https://github.com/abdelrahmaan/hadathna-mcp",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "hadathna-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {
           "name": "HADATHNA_API_URL",
           "description": "The Hadathna API to read. Default: https://api.hadathana.app",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "HADATHNA_SITE_URL",
+          "description": "The site page_url links point at. Default: https://www.hadathana.app",
           "isRequired": false,
           "isSecret": false,
           "format": "string"

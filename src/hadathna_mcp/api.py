@@ -1,7 +1,7 @@
 """The one place the server talks to the Hadathna REST API."""
 
 import os
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 import httpx
@@ -9,8 +9,18 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 DEFAULT_API_URL = "https://api.hadathana.app"  # the public API; dev sets HADATHNA_API_URL
 TIMEOUT_SECONDS = 10.0
+
+
+def package_version() -> str:
+    """The installed package's version, or 0.0.0 when the metadata is missing."""
+    try:
+        return version("hadathna-mcp")
+    except PackageNotFoundError:
+        return "0.0.0"
+
+
 # Sent with every call so the API can count usage per version and tool; nothing else.
-USER_AGENT = f"hadathna-mcp/{version('hadathna-mcp')}"
+USER_AGENT = f"hadathna-mcp/{package_version()}"
 
 
 def api_url() -> str:

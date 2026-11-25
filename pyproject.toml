@@ -1,6 +1,6 @@
 [project]
 name = "hadathna-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server over the Hadathna API: Sahih al-Bukhari hadiths and their narrators"
 readme = "README.md"
 license = "MIT"

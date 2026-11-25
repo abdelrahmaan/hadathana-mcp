@@ -1,11 +1,11 @@
 # hadathna MCP evals
 
-Twenty Arabic questions a user would ask, run against the branch's MCP server
+Twenty-one Arabic questions a user would ask, run against the branch's MCP server
 with a fixed model, scored by code. The point is to measure the tool
 descriptions and the tool boundaries — not to test the API again (the tests do
 that) and not to judge style.
 
-- `tasks.jsonl` — 20 tasks, 10 of them needing two or more tool calls.
+- `tasks.jsonl` — 21 tasks, 11 of them needing two or more tool calls.
 - `check.py` — normalization, the typed checks, `score()`, and the API
   prechecks that prove every expected value.
 - `run.py` — prechecks the API, then runs `claude -p` task by task, with this
@@ -18,7 +18,7 @@ Each line of `tasks.jsonl` has `id`, `prompt`, `expect`, `covers` and `notes`.
 | check | what must be true |
 |---|---|
 | `numbers` | every listed hadith number appears as a whole token |
-| `urls` | every listed URL appears (scheme, `www.` and a trailing `/` are ignored) |
+| `urls` | every listed URL appears (scheme, `www.` and a trailing `/` are ignored); the tasks check the site's `page_url` |
 | `narrator_id` | that id appears as a whole token |
 | `count` | that integer appears as a whole token |
 | `says_none` | the answer says nothing was found / no rank was recorded |
@@ -57,7 +57,7 @@ python3 evals/run.py --dry-run
 # 2. One task, to see the shape of a run.
 python3 evals/run.py --only matn-without-number
 
-# 3. All 20, one at a time.
+# 3. All 21, one at a time.
 python3 evals/run.py
 ```
 
@@ -112,11 +112,11 @@ a human can catch a value the typed checks cannot, such as an invented rank.
 
 Written before the first run, so the number cannot be read to fit a story:
 
-- **16/20 or more** — keep the tool descriptions as they are.
-- **10 to 15** — rework the descriptions.
-- **under 10** — the tool boundaries are wrong, not the wording.
-- **A delta under 3 tasks between two runs is noise.** Do not act on 15 vs 16.
+- **17/21 or more** — keep the tool descriptions as they are.
+- **11 to 16** — rework the descriptions.
+- **under 11** — the tool boundaries are wrong, not the wording.
+- **A delta under 3 tasks between two runs is noise.** Do not act on 16 vs 17.
 
-One run is 20 tasks on the Max-plan quota. Do not run it in CI, and do not
+One run is 21 tasks on the Max-plan quota. Do not run it in CI, and do not
 re-run after a cosmetic description change: the plan deliberately spends one
 re-run on W1 and W2 together rather than one per change.
