@@ -13,6 +13,7 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 | Tool | What it does |
 |---|---|
 | `search_hadiths` | Search by words in the text, narrator, book or topic; each entry carries its `page_url` |
+| `search_hadiths_by_meaning` | Search by meaning: the idea in other words; write the query in Arabic |
 | `get_hadith` | The whole entry for a hadith number: sanad, matn, tawabi, chains (each with a `summary` in words) and its `page_url` |
 | `search_narrators` | Find a narrator's `narrator_id` by name; each result carries its `page_url` |
 | `get_narrator` | Name, rank, hadith count, top teachers and students, each with `page_url` |

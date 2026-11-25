@@ -29,6 +29,7 @@ from .models import (
     EntrySummary,
     HadithNumberEntries,
     HadithSearchResult,
+    MeaningSearchResult,
     Narrator,
     NarratorSearchResult,
     NarratorSummary,
@@ -270,8 +271,8 @@ def create_server(
         the chains.
 
         total is how many entries match. To count, call with limit=1 and read total.
-        A total of 0 means nothing matched: try a shorter phrase, or check the topic
-        with list_topics.
+        A total of 0 means nothing matched: try a shorter phrase, check the topic
+        with list_topics, or ask search_hadiths_by_meaning for the idea in other words.
         """
         page = await api_of(ctx).get_page(
             "/api/v3/hadiths",
@@ -287,6 +288,43 @@ def create_server(
             total=page["total"],
             offset=offset,
             next_offset=next_page_offset(offset, len(page["items"]), page["total"]),
+            results=[EntrySummary.model_validate(entry) for entry in page["items"]],
+        )
+
+    @mcp.tool(annotations=READ_ONLY)
+    @capped
+    async def search_hadiths_by_meaning(
+        ctx: Context[AppContext],
+        query: Annotated[
+            str,
+            Field(
+                min_length=2,
+                max_length=500,
+                description=(
+                    "What the hadith is about, in Arabic: a topic, a sentence or a "
+                    "question («الصبر عند المصيبة»). Translate other languages first."
+                ),
+            ),
+        ],
+        limit: Annotated[int, Field(ge=1, le=20, description="Entries to return.")] = 10,
+    ) -> MeaningSearchResult:
+        """Find hadiths by meaning: the idea in other words, not the exact phrase.
+
+        Write the query in Arabic: the texts are Arabic, and when the meaning half is
+        off (mode bm25) only Arabic words can match. Use search_hadiths instead for a
+        phrase as it appears in the text, or to filter by narrator, book or topic.
+        Results come best first, each with its hadith numbers, whole matn and page_url;
+        call get_hadith for the chains.
+        """
+        page = await api_of(ctx).get_page(
+            "/api/v3/hadiths/by-meaning",
+            tool="search_hadiths_by_meaning",
+            q=query,
+            limit=limit,
+        )
+        return MeaningSearchResult(
+            mode=page["mode"],
+            note=page.get("note"),
             results=[EntrySummary.model_validate(entry) for entry in page["items"]],
         )
 

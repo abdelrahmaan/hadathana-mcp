@@ -38,6 +38,7 @@ async def test_the_server_offers_exactly_its_tools(connect):
         "get_narrator_biography",
         "list_topics",
         "search_hadiths",
+        "search_hadiths_by_meaning",
         "search_narrators",
     ]
     for tool in tools:
@@ -509,6 +510,7 @@ async def test_every_tool_reads_v3_only(connect, requests):
     """Every tool reads /api/v3; the frozen v2 shapes are not mirrored any more."""
     calls = {
         "search_hadiths": {"query": "صلاة"},
+        "search_hadiths_by_meaning": {"query": "الصبر عند المصيبة"},
         "get_hadith": {"number": 4},
         "search_narrators": {"name": "أبو هريرة"},
         "get_narrator": {"narrator_id": 55},
@@ -552,3 +554,44 @@ async def test_a_list_route_that_is_missing_says_to_check_the_api_url(connect, t
     assert "NoneType" not in text
     assert "HADATHNA_API_URL" in text
     assert "/api/v3" in text
+
+
+# --- search_hadiths_by_meaning ----------------------------------------------
+
+
+async def test_search_by_meaning_sends_the_query_and_limit(connect, requests):
+    async with connect() as client:
+        await client.call_tool("search_hadiths_by_meaning", {"query": "الصبر عند المصيبة", "limit": 3})
+
+    assert requests[0].url.path == "/api/v3/hadiths/by-meaning"
+    assert requests[0].url.params["q"] == "الصبر عند المصيبة"
+    assert requests[0].url.params["limit"] == "3"
+
+
+async def test_search_by_meaning_returns_ranked_entries_with_their_pages(connect):
+    recorded = RESPONSES["/api/v3/hadiths/by-meaning"]
+    async with connect() as client:
+        result = await client.call_tool("search_hadiths_by_meaning", {"query": "الصبر عند المصيبة"})
+
+    body = result.structured_content
+    assert body["mode"] == recorded["mode"]
+    assert [r["hadith_numbers"] for r in body["results"]] == [i["hadith_numbers"] for i in recorded["items"]]
+    first = body["results"][0]
+    assert first["page_url"] == f"{SITE}/hadith/{first['hadith_numbers'][0]}"
+
+
+async def test_search_by_meaning_asks_for_an_arabic_query(connect):
+    """The keyword half cannot match an English query against Arabic texts."""
+    async with connect() as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+
+    description = tools["search_hadiths_by_meaning"].description
+    assert "Arabic" in description
+    assert "search_hadiths" in description
+
+
+async def test_a_phrase_search_with_no_match_points_to_the_meaning_search(connect):
+    async with connect() as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+
+    assert "search_hadiths_by_meaning" in tools["search_hadiths"].description
