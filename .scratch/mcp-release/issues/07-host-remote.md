@@ -4,3 +4,16 @@
 
 Run hadathna-mcp --http behind Traefik at mcp-dev.hadathana.app (then mcp.hadathana.app), with the auth and limits
 the Remote endpoint auth ticket decides; verify from claude.ai and Claude Code by URL. Blocked by: Remote endpoint auth.
+
+## Progress (2026-11-26)
+
+Built and running on dev: the container hadathna-mcp-dev on the VPS (branch mcp-tools-fit, deploy/), healthy,
+0.2.0, behind Traefik with a per-IP rate limit (300/min, burst 100) and a router-wide in-flight cap of 32 keyed on a
+constant header, a 16-call semaphore in the server, stateless JSON Streamable HTTP. It reaches the API only over the
+internal network hadathana-mcp-dev-internal (10.77.1.0/24), which the API trusts alone for its per-IP limit
+(measured: the API logged the MCP as 10.77.1.3). An MCP session through Traefik on the VPS: initialize, 7 tools,
+search_hadiths_by_meaning answered hadiths 1302 and 1283 with dev page_urls.
+
+Open: the DNS record (AK: `vercel dns add hadathana.app mcp-dev A 72.60.222.229`; the permission system refused it to
+the agent), then Traefik's certificate, then the test from claude.ai by URL. Prod: the same block in
+docker-compose.prod.yml (10.77.2.0/24, alias hadathana-api-prod-internal) and mcp.hadathana.app, with the release.

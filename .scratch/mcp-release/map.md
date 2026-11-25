@@ -26,6 +26,8 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Decisions so far
 
+- [The page hadathana.app/mcp](issues/08-mcp-page.md): built on dev, Arabic first, worked example, setup per client, FAQ with answers.
+- Built since (execution under the map's Notes): v0.2.0 tools (chain summary, biography budget, page_url, version), search_hadiths_by_meaning over a new API endpoint (BM25 now, embeds off until AK's yes), the remote endpoint running on dev behind Traefik ([Host the remote endpoint](issues/07-host-remote.md) waits on one DNS record).
 - [Search cost](issues/02-search-cost.md): embed without rerank ≈ $0.60 per 100k queries, rerank ≈ $200 per 100k, BM25 $0 (secondary prices; the bill decides).
 - [Semantic search in the MCP](issues/03-semantic-in-mcp.md): backend dense+BM25, no rerank, cached, capped by a persistent counter; embeds OFF until AK says yes to a 200k/month (≈ $1.20) cap; Arabic queries; BYOK dropped.
 - [Remote endpoint auth](issues/04-remote-auth.md): no auth; own container, no DB credentials, global concurrency cap, timeouts, response cap, generous per-IP limits.
