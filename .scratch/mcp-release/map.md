@@ -26,10 +26,15 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Decisions so far
 
+- [Search cost](issues/02-search-cost.md): embed without rerank ≈ $0.60 per 100k queries, rerank ≈ $200 per 100k, BM25 $0 (secondary prices; the bill decides).
+- [Semantic search in the MCP](issues/03-semantic-in-mcp.md): backend dense+BM25, no rerank, cached, capped by a persistent counter; embeds OFF until AK says yes to a 200k/month (≈ $1.20) cap; Arabic queries; BYOK dropped.
+- [Remote endpoint auth](issues/04-remote-auth.md): no auth; own container, no DB credentials, global concurrency cap, timeouts, response cap, generous per-IP limits.
 - [Tool fit](issues/05-tools-fit.md): chain summary + "narrator from X" rule, biography token budget keeping verdicts, page_url to our site, version, a separate meaning-search tool, additive-only from v0.2.0.
 - [Remote clients](issues/01-remote-clients.md): claude.ai (Free included), Claude Code and ChatGPT (Business/Enterprise) all take an authless remote server; auth is optional in the spec.
 
 ## Not yet specified
+
+- The 40-query gold set and the rerank decision (after AK's yes on spending).
 
 - How usage is counted and shown (the `X-MCP-Tool` header exists on branch feat-usage-headers, not on main).
 - Listing beyond the official registry (Claude's connector directory, ChatGPT apps, Cursor directory).
