@@ -26,6 +26,7 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Decisions so far
 
+- [Tool fit](issues/05-tools-fit.md): chain summary + "narrator from X" rule, biography token budget keeping verdicts, page_url to our site, version, a separate meaning-search tool, additive-only from v0.2.0.
 - [Remote clients](issues/01-remote-clients.md): claude.ai (Free included), Claude Code and ChatGPT (Business/Enterprise) all take an authless remote server; auth is optional in the spec.
 
 ## Not yet specified
