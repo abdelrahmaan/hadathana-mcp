@@ -113,6 +113,12 @@ Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` a
 `X-MCP-Tool: <tool name>`, so the API can count calls per tool and version. Nothing
 else is sent: not your question, not the model's text, no identifier.
 
+## What it sends
+
+Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` and
+`X-MCP-Tool: <tool name>`, so the API can count calls per tool and version. Nothing
+else is sent: not your question, not the model's text, no identifier.
+
 ## Source
 
 [github.com/abdelrahmaan/hadathna-mcp](https://github.com/abdelrahmaan/hadathna-mcp).
