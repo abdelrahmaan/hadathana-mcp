@@ -67,8 +67,7 @@ services:
       - "traefik.http.middlewares.${MCP_ROUTER}-ratelimit.ratelimit.period=1m"
       - "traefik.http.middlewares.${MCP_ROUTER}-ratelimit.ratelimit.burst=100"
 
-      # 32 requests in flight for the whole router, not per client:
-      # sourceCriterion requestHost groups every caller under the one host routed here.
+      # 32 requests in flight for the whole router, not per client.
       - "traefik.http.middlewares.${MCP_ROUTER}-inflight.inflightreq.amount=32"
       # One bucket for every caller: a constant header set just before this middleware. Keyed on
       # the Host the client sends, a varied spelling (case, a port) would open a new bucket of 32.
