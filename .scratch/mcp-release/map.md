@@ -40,6 +40,10 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Not yet specified
 
+- Future plan (AK 2026-11-26): paid tiers for the MCP/API like qaf.ai's (Free/Pro/Max) but with a higher quota at the
+  same prices; needs accounts or keys for MCP, metering, and billing — after launch and real usage numbers.
+- More collections from Shamela or open datasets (AK wants all hadith data): licence and source research running.
+
 - Which embedding model (research 2026-11-26: Qwen3-Embedding-8B via API scores best on Arabic MIRACL 79.2 vs Cohere
   v4 75.1, ~$0.06/month at the cap; gemini-embedding-001 78.8; self-host embeddinggemma-300m $0). Needs a 50–100
   query eval on our corpus before switching, and AK's yes on any spend.
