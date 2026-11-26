@@ -28,6 +28,7 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 - [What qaf.ai's MCP does today](issues/09-qaf-facts.md): OAuth account required, book passages from Shamela, no isnad or narrators; free "introductory offer" of 2,500 searches/week, no end date stated; live semantic retrieval unverifiable without an account.
 - [A cache shared by the MCP and the chatbot](issues/10-cache.md): no Redis; one in-process query-vector cache shared by both (built); no whole-answer caching.
+- [The /mcp page, redesigned](issues/11-mcp-page-v2.md): built on dev — chain-into-assistant hero, animated real demo, connect in a minute.
 - [Hadathana's overall user journey](issues/12-site-journey.md): ten frictions fixed this release; meaning search on the site waits on embeddings.
 - [The page hadathana.app/mcp](issues/08-mcp-page.md): built on dev, Arabic first, worked example, setup per client, FAQ with answers.
 - Built since (execution under the map's Notes): v0.2.0 tools (chain summary, biography budget, page_url, version), search_hadiths_by_meaning over a new API endpoint (BM25 now, embeds off until AK's yes), the remote endpoint running on dev behind Traefik ([Host the remote endpoint](issues/07-host-remote.md) waits on one DNS record).
