@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import unittest
+
+from markers import find_markers, strip_marks
+
+CASES = [
+    ("٢٩٩ - حَدَّثَنَا", [((299,), None)]),
+    ("٤٠٨ - ٤٠٩ - حَدَّثَنَا", [((408, 409), None)]),
+    ("٦٢ (م ١) - حَدَّثَنَا", [((62,), 1)]),
+    ("١٣٩٠ م (٣) - حَدَّثَنَا", [((1390,), 3)]),
+    ("٩٩ (م) - وَقَالَ", [((99,), 0)]),
+    ("مُحَمَّدُ\n⦗٢٣⦘\nبْنُ", []),
+    ("قَالَ: ٣ ثُمَّ", []),
+    ("﴿يَا أَيُّهَا﴾ [المائدة: ٦] - الآيَةَ", []),
+    ("(١) فِي نُسْخَةٍ", []),
+]
+
+
+class MarkersTest(unittest.TestCase):
+    def test_printed_forms(self):
+        for text, expected in CASES:
+            with self.subTest(text=text):
+                self.assertEqual([(m.numbers, m.sub) for m in find_markers(text)], expected)
+
+    def test_muslim_form(self):
+        [m] = find_markers("١٦ - (١٥) حَدَّثَنَا")
+        self.assertEqual((m.numbers, m.local, m.sub), ((15,), 16, None))
+
+    def test_the_other_forms_have_no_local_number(self):
+        self.assertEqual([m.local for m in find_markers("٤٠٨ - ٤٠٩ - حَدَّثَنَا")], [None])
+
+    def test_two_markers_in_order(self):
+        found = find_markers("٢٩٩ - «كُنْتُ ٣٠٠ - وَكَانَ")
+        self.assertEqual([m.numbers for m in found], [(299,), (300,)])
+        self.assertLess(found[0].start, found[1].start)
+
+    def test_offsets_are_in_the_original_text(self):
+        text = "قَالَ: «شَيْءٌ ٣٠٠ - وَكَانَ"
+        [m] = find_markers(text)
+        self.assertEqual(text[m.start:m.end].strip(), "٣٠٠ -")
+
+    def test_strip_marks(self):
+        bare, offsets = strip_marks("قَالَ")
+        self.assertEqual((bare, offsets), ("قال", [0, 2, 3]))
+
+
+if __name__ == "__main__":
+    unittest.main()
