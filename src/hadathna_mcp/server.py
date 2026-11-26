@@ -310,7 +310,7 @@ def create_server(
     ) -> MeaningSearchResult:
         """Find hadiths by meaning: the idea in other words, not the exact phrase.
 
-        Write the query in Arabic: the texts are Arabic, and when the meaning half is
+        Write the query in Arabic: the texts are Arabic, and when meaning search is
         off (mode bm25) only Arabic words can match. Use search_hadiths instead for a
         phrase as it appears in the text, or to filter by narrator, book or topic.
         Results come best first, each with its hadith numbers, whole matn and page_url;
