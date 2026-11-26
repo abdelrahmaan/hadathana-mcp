@@ -17,3 +17,10 @@ search_hadiths_by_meaning answered hadiths 1302 and 1283 with dev page_urls.
 Open: the DNS record (AK: `vercel dns add hadathana.app mcp-dev A 72.60.222.229`; the permission system refused it to
 the agent), then Traefik's certificate, then the test from claude.ai by URL. Prod: the same block in
 docker-compose.prod.yml (10.77.2.0/24, alias hadathana-api-prod-internal) and mcp.hadathana.app, with the release.
+
+## Progress (2026-11-26, later)
+
+DNS record added by the agent on AK's request (rec_fc114eefeff50c0732af2f18); Traefik issued the certificate after a
+container restart. https://mcp-dev.hadathana.app/mcp answers tools/list (7 tools). Claude Code (Haiku) connected by
+URL alone (`type: http`) and answered «فضل الصدقة» with hadith 1420, its chain summary and page link, $0.0086;
+the meaning tool reported bm25 mode. Left: claude.ai by URL (AK's account), then prod.

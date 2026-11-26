@@ -26,6 +26,9 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Decisions so far
 
+- [What qaf.ai's MCP does today](issues/09-qaf-facts.md): OAuth account required, book passages from Shamela, no isnad or narrators; free "introductory offer" of 2,500 searches/week, no end date stated; live semantic retrieval unverifiable without an account.
+- [A cache shared by the MCP and the chatbot](issues/10-cache.md): no Redis; one in-process query-vector cache shared by both (built); no whole-answer caching.
+- [Hadathana's overall user journey](issues/12-site-journey.md): ten frictions fixed this release; meaning search on the site waits on embeddings.
 - [The page hadathana.app/mcp](issues/08-mcp-page.md): built on dev, Arabic first, worked example, setup per client, FAQ with answers.
 - Built since (execution under the map's Notes): v0.2.0 tools (chain summary, biography budget, page_url, version), search_hadiths_by_meaning over a new API endpoint (BM25 now, embeds off until AK's yes), the remote endpoint running on dev behind Traefik ([Host the remote endpoint](issues/07-host-remote.md) waits on one DNS record).
 - [Search cost](issues/02-search-cost.md): embed without rerank ≈ $0.60 per 100k queries, rerank ≈ $200 per 100k, BM25 $0 (secondary prices; the bill decides).
@@ -35,6 +38,11 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 - [Remote clients](issues/01-remote-clients.md): claude.ai (Free included), Claude Code and ChatGPT (Business/Enterprise) all take an authless remote server; auth is optional in the spec.
 
 ## Not yet specified
+
+- Which embedding model (research 2026-11-26: Qwen3-Embedding-8B via API scores best on Arabic MIRACL 79.2 vs Cohere
+  v4 75.1, ~$0.06/month at the cap; gemini-embedding-001 78.8; self-host embeddinggemma-300m $0). Needs a 50–100
+  query eval on our corpus before switching, and AK's yes on any spend.
+- Meaning search on the site itself, and «روايات أخرى لهذا الحديث» on the hadith page.
 
 - The 40-query gold set and the rerank decision (after AK's yes on spending).
 
