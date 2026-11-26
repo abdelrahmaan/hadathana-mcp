@@ -74,6 +74,12 @@ class SegmentsTest(unittest.TestCase):
         pages = [fake_page("١ - حَدَّثَنَا زُهَيْرٌ قَالَ:", page_id=1), fake_page("أَخْبَرَنِي سَالِمٌ", page_id=2)]
         self.assertEqual([x["kind"] for x in segments(pages)], ["numbered"])
 
+    def test_a_comma_after_the_number_is_not_text(self):  # page 1286
+        pages = [page(1286, 711)]
+        [only] = segments(pages)
+        self.assertEqual((only["kind"], only["local"]), ("numbered", 213))
+        self.assertTrue(nfc(text_of(only, pages)).startswith(nfc("وَحَدَّثَنَاهُ")))
+
     def test_a_route_that_opens_with_it_is_a_new_chain(self):
         s = segments([fake_page("١ - (٥) حَدَّثَنَا زَيْدٌ.\nوَحَدَّثَنَاهُ عَمْرٌو بِهَذَا.")])
         self.assertEqual([x["kind"] for x in s], ["numbered", "unnumbered"])

@@ -36,6 +36,10 @@ class MarkersTest(unittest.TestCase):
             [m] = find_markers(text)
             self.assertEqual((m.numbers, m.local, m.sub), ((15,), 16, sub))
 
+    def test_muslim_form_followed_by_a_comma(self):  # book 711, page 1286
+        [m] = find_markers("٢١٣ - (٤٨٠)، وَحَدَّثَنَاهُ قُتَيْبَةُ")
+        self.assertEqual((m.numbers, m.local), ((480,), 213))
+
     def test_a_local_number_is_never_read_as_the_hadith_number(self):
         for text in ("١٦ - (...) وَحَدَّثَنَا", "١٦ - (١٥ و ١٦) حَدَّثَنَا"):
             self.assertEqual(find_markers(text), [])

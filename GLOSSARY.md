@@ -59,7 +59,7 @@ The segments joined by accepted relations: one narration, with its numbers, text
 _Avoid_: Hadith row, hadith unit
 
 **Entry**:
-In Sahih Muslim, one `local (number)` item: one route of a hadith.
+In Sahih Muslim, what shares one `local (number)` mark inside a kitab: one or more routes of a hadith.
 
 **Isnad**:
 The chain of narrators.

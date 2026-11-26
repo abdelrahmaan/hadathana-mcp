@@ -8,7 +8,7 @@ from dataclasses import dataclass
 N = "[٠-٩]{1,4}"
 # Sahih Muslim: `16 - (15)`, the entry's number in its kitab, then the hadith number, which
 # may carry a meem: `16 - (15 م 2)`.
-TWO_NUMBERS = re.compile(rf"(?<![^\s])({N})\s*[-–]\s*\(\s*({N})(?:\s*(م)\s*({N})?)?\s*\)(?=\s)")
+TWO_NUMBERS = re.compile(rf"(?<![^\s])({N})\s*[-–]\s*\(\s*({N})(?:\s*(م)\s*({N})?)?\s*\)\s*[،,]?")
 # `299 -`, `408 - 409 -`, `62 (م 1) -`, `1390 م (3) -`.
 ONE_OR_RANGE = re.compile(
     rf"(?<![^\s])({N}(?:\s*[-–]\s*{N})*)\s*(\(\s*م[^)]{{0,4}}\)|م(?:\s*\([^)]{{0,4}}\))?)?\s*[-–](?=\s)(?!\s*\[?\s*(?:باب|كتاب)\b)"  # not a numbered chapter title

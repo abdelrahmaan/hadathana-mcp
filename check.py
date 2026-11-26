@@ -85,12 +85,15 @@ def check_numbers(segments: list, overrides: list) -> list:
         values = [corrected.get(segment["segment_id"], n) for n in segment["numbers"]]
         if segment["local"] is not None:
             restarted = segment["local"] == 1 and segment["kitab"] != kitab
-            if local is not None and segment["local"] != local + 1 and not restarted:
+            # The edition prints one entry number again: on a further route of the same hadith,
+            # or on the next hadith when both are told on one chain.
+            repeated = segment["local"] == local and values[0] - (number or 0) in (0, 1)
+            if local is not None and segment["local"] != local + 1 and not restarted and not repeated:
                 problems.append(f"{where}: local number {segment['local']} after {local}")
             # Muslim prints an earlier number again where a hadith returns; only a jump ahead is wrong.
             if highest is not None and values[0] > highest + 1:
                 problems.append(f"{where}: number {values[0]} after {highest}")
-            local, kitab = segment["local"], segment["kitab"]
+            local, kitab, number = segment["local"], segment["kitab"], values[0]
             highest = max(highest or values[0], values[0])
             continue
         for value in values:

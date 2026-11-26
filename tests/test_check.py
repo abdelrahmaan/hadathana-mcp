@@ -12,7 +12,7 @@ class CheckPageTest(unittest.TestCase):
         self.assertEqual(check_page(html(516), page(516), segments([page(516)])), [])
 
     def test_pages_with_footnotes_split_links_and_headings_pass(self):
-        for n, book in ((753, 1681), (119, 1681), (17, 1681), (80, 711)):
+        for n, book in ((753, 1681), (119, 1681), (17, 1681), (80, 711), (9036, 711)):
             with self.subTest(page=n):
                 parsed = page(n, book)
                 self.assertEqual(check_page(html(n, book), parsed, segments([parsed])), [])
@@ -64,6 +64,18 @@ class CheckNumbersTest(unittest.TestCase):
     def test_a_muslim_number_that_skips_ahead_is_reported(self):
         s = segments([fake_page("١ - (٨) حَدَّثَنَا.\n٢ - (١٠) حَدَّثَنَا.", book_id=711)])
         self.assertIn("10", " ".join(check_numbers(s, [])))
+
+    def test_muslim_routes_may_share_one_entry_number(self):  # pages 891 and 892 both print 61 - (332)
+        s = segments([page(891, 711), page(892, 711)])
+        self.assertEqual([x["local"] for x in s if x["local"]], [61, 61])
+        self.assertEqual(check_numbers(s, []), [])
+
+    def test_one_entry_may_carry_the_next_hadith(self):  # page 6576 prints 87 - (2106) then 87 - (2107)
+        self.assertEqual(check_numbers(segments([page(6576, 711)]), []), [])
+
+    def test_a_repeated_local_number_that_goes_back_is_reported(self):
+        s = segments([fake_page("٦ - (٩) حَدَّثَنَا.\n٦ - (٨) حَدَّثَنَا.", book_id=711)])
+        self.assertIn("local", " ".join(check_numbers(s, [])))
 
     def test_a_new_kitab_restarts_the_local_number(self):
         first = fake_page("٩ - (٢٢٤) حَدَّثَنَا", page_id=1, book_id=711)

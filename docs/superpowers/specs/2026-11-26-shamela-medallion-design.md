@@ -19,7 +19,8 @@ Sahih Muslim, Turkish edition on Shamela (book 711), chosen on 2026-11-26: 18 of
 carry narrator links (the other 2 are heading pages), against 0 of 20 in the Abd al-Baqi edition
 (book 1727). Its card says Abd al-Baqi's numbers were added. An entry reads `16 - (15)`: 16 counts
 entries inside a kitab, 15 is Abd al-Baqi's number and is shared by every route of that hadith.
-So `(kitab, local number)` names an entry and the number groups routes. Many entries give a chain
+Several routes in a row can print the same `16 - (15)` (pages 891-892), so `(kitab, local number)`
+names an entry of one or more routes, each its own segment, and the number groups entries. Many entries give a chain
 and refer back for the matn. Bukhari (1681) pages remain regression fixtures, and the examples
 below are from it.
 

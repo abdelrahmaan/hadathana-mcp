@@ -143,7 +143,8 @@ def parse_page(html: str, book_id: int, page_id: int) -> dict:
     reader.feed(html)
     reader.close()
     body = "".join(reader.body)
-    if not reader.found or not body.strip():
+    footnotes = "".join(reader.footnotes)
+    if not reader.found or not (body + footnotes).strip():  # some pages are all footnote
         raise ValueError(f"book {book_id} page {page_id}: no book text in the saved page")
     return {
         "book_id": book_id,
@@ -154,7 +155,7 @@ def parse_page(html: str, book_id: int, page_id: int) -> dict:
         "special_number": reader.special_number,
         "next_page_id": reader.next_page_id,
         "body": body,
-        "footnotes": "".join(reader.footnotes),
+        "footnotes": footnotes,
         "links": reader.links,
         "page_marks": [{"number": int(m[1]), "start": m.start(), "end": m.end()} for m in PAGE_MARK.finditer(body)],
         "quoted": sorted(reader.quoted),
