@@ -61,6 +61,19 @@ class SegmentsTest(unittest.TestCase):
         found = segments([fake_page("١ - حَدَّثَنَا «أَوَّلُهُ\nكِتَابُ اللهِ الْقِصَاصُ».\nبَابُ كَذَا")])
         self.assertEqual([x["kind"] for x in found], ["numbered", "heading"])
 
+    def test_a_sentence_broken_by_a_page_mark_is_not_cut(self):
+        for rest in ("أَخْبَرَنِي سَالِمٌ", "كِتَابَ اللهِ"):
+            found = segments([fake_page(f"١ - حَدَّثَنَا زُهَيْرٌ قَالَ:\n⦗٢٩⦘\n{rest}")])
+            self.assertEqual([x["kind"] for x in found], ["numbered"], rest)
+
+    def test_a_finished_sentence_before_a_page_mark_lets_a_heading_start(self):
+        found = segments([fake_page("١ - حَدَّثَنَا زُهَيْرٌ.\n⦗٢٩⦘\nبَابُ كَذَا")])
+        self.assertEqual([x["kind"] for x in found], ["numbered", "heading"])
+
+    def test_a_sentence_broken_by_the_page_end_is_not_cut(self):
+        pages = [fake_page("١ - حَدَّثَنَا زُهَيْرٌ قَالَ:", page_id=1), fake_page("أَخْبَرَنِي سَالِمٌ", page_id=2)]
+        self.assertEqual([x["kind"] for x in segments(pages)], ["numbered"])
+
     def test_a_route_that_opens_with_it_is_a_new_chain(self):
         s = segments([fake_page("١ - (٥) حَدَّثَنَا زَيْدٌ.\nوَحَدَّثَنَاهُ عَمْرٌو بِهَذَا.")])
         self.assertEqual([x["kind"] for x in s], ["numbered", "unnumbered"])

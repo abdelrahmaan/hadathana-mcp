@@ -6,11 +6,13 @@ import unicodedata
 from dataclasses import dataclass
 
 N = "[٠-٩]{1,4}"
-# Sahih Muslim: `16 - (15)`, the entry's number in its kitab, then the hadith number.
-TWO_NUMBERS = re.compile(rf"(?<![^\s])({N})\s*[-–]\s*\(\s*({N})\s*\)(?=\s)")
+# Sahih Muslim: `16 - (15)`, the entry's number in its kitab, then the hadith number, which
+# may carry a meem: `16 - (15 م 2)`.
+TWO_NUMBERS = re.compile(rf"(?<![^\s])({N})\s*[-–]\s*\(\s*({N})(?:\s*(م)\s*({N})?)?\s*\)(?=\s)")
 # `299 -`, `408 - 409 -`, `62 (م 1) -`, `1390 م (3) -`.
 ONE_OR_RANGE = re.compile(
     rf"(?<![^\s])({N}(?:\s*[-–]\s*{N})*)\s*(\(\s*م[^)]{{0,4}}\)|م(?:\s*\([^)]{{0,4}}\))?)?\s*[-–](?=\s)(?!\s*\[?\s*(?:باب|كتاب)\b)"  # not a numbered chapter title
+    r"(?!\s*\(\s*[٠-٩م.…])"  # not the local number of a two-number form this file cannot read
 )
 
 
@@ -37,7 +39,8 @@ def find_markers(text: str) -> list[Marker]:
 
     found, taken = [], []
     for m in TWO_NUMBERS.finditer(bare):
-        found.append(marker(m, (int(m[2]),), local=int(m[1])))
+        sub = int(m[4] or 0) if m[3] else None
+        found.append(marker(m, (int(m[2]),), sub=sub, local=int(m[1])))
         taken.append(m.span())
     for m in ONE_OR_RANGE.finditer(bare):
         if any(m.start() < end and start < m.end() for start, end in taken):

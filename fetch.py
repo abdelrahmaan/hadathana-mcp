@@ -3,6 +3,7 @@
 
     python3 fetch.py 711 --pages-file tests/gold/pages-711.txt --narrators
 
+A run sends at most 1500 requests unless --limit raises it, which is the owner's choice.
 A whole book in one command (keeps a Mac awake while it runs):
 
     caffeinate -i python3 fetch.py 711 --pages 1-9037 --narrators --limit 20000
@@ -28,7 +29,8 @@ from typing import Callable, Iterable, Optional
 
 BASE = "https://shamela.ws"
 DATA = Path(__file__).parent / "data"
-# The site publishes no limit; the pause and the run limit are cautious guesses.
+# The site publishes no limit. The pause, run limit, waits, cool-down and failure count below
+# are all cautious guesses, not measurements.
 PAUSE = 3.0
 LIMIT = 1500
 ATTEMPTS = 3
@@ -62,7 +64,7 @@ def _is_whole(url: str, body: bytes) -> bool:
         return False
     page = re.search(r"/book/\d+/(\d+)$", url)
     if page:
-        return f'data-page-id="{page[1]}"'.encode() in body
+        return bool(re.search(rf'data-page-id="{page[1]}"[^>]*>(?!\s*</div>)'.encode(), body))
     return bool(PROFILE.search(body)) if "/narrator/" in url else True
 
 
@@ -181,6 +183,12 @@ def main(argv: Optional[list] = None, get: Callable[[str], bytes] = http_get, sl
         return get(url)
 
     def run(jobs: list) -> str:
+        # A page that failed before goes last, so a few bad ones cannot stop every run at the start.
+        history = book / "fetch_log.jsonl"
+        lines = history.read_text(encoding="utf-8").splitlines() if history.exists() else []
+        last = {entry["url"]: entry["status"] for entry in map(json.loads, lines)}
+        jobs = sorted(jobs, key=lambda job: last.get(job[0]) == "failed")
+
         def report(url, status):
             counts[status] += 1
             with open(book / "fetch_log.jsonl", "a", encoding="utf-8") as log:

@@ -47,6 +47,10 @@ class ParsePageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "page 5"):
             parse_page("<html></html>", 1681, 5)
 
+    def test_empty_book_text(self):
+        with self.assertRaisesRegex(ValueError, "page 5"):
+            parse_page('<html><div class="nass" data-page-id="5"> </div></html>', 1681, 5)
+
     def test_another_pages_text_is_not_accepted(self):
         with self.assertRaisesRegex(ValueError, "page 517"):
             parse_page(html(516), 1681, 517)

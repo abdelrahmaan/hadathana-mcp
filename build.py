@@ -12,9 +12,12 @@ from parse import DATA, PAGE_MARK, load, read_jsonl, write_jsonl
 
 OVERRIDES = Path(__file__).parent / "overrides.jsonl"
 PLACEHOLDERS = {"0", "1", "2"}  # "a woman", "and others": not one person
-# Al-Firabri and al-Bukhari opening a passage are the book's transmitters, not its chain.
-FIRABRI = "17553"
-BOOK_TRANSMITTERS = {FIRABRI, "5495"}
+# Who passed a book on is not a link of its chains: al-Firabri with al-Bukhari where al-Firabri
+# is named (book 1681), and Abu Ishaq ibn Sufyan, who adds his own routes to Muslim (book 711).
+FIRABRI, BUKHARI, IBN_SUFYAN = "17553", "5495", "16352"
+MUSLIM = 711
+INTRODUCTION = "مقدمة"
+SENTENCE_ENDS = ".»؟!﴾"
 ACCEPTED = {"auto", "approved"}
 
 # On a paragraph's first words, diacritics removed. First match wins.
@@ -47,16 +50,21 @@ def segments(pages: list) -> list:
     previous_page = None
     waiting: list = []  # page marks met before any segment could take them
     open_quotes = 0  # of the current segment
+    tail = ""  # the last words added to it
+    broken = False  # a page mark or a page end came after them
 
     for page in pages:
         page_id, body = page["page_id"], page["body"]
-        if previous_page != (page["book_id"], page_id - 1):
+        broken = previous_page == (page["book_id"], page_id - 1)
+        if not broken:
             current = None
         previous_page = (page["book_id"], page_id)
 
         def add(start, end):
-            nonlocal open_quotes
+            nonlocal open_quotes, tail
             text = body[start:end]
+            if not PAGE_MARK.fullmatch(text.strip()):
+                tail = text.strip() or tail
             open_quotes += text.count("«") - text.count("»")
             start += len(text) - len(text.lstrip())
             end -= len(text) - len(text.rstrip())
@@ -93,6 +101,7 @@ def segments(pages: list) -> list:
             if not text.strip():
                 continue
             if PAGE_MARK.fullmatch(text.strip()):
+                broken = True
                 if current is None:
                     waiting.append([page_id, start + text.index("⦗"), start + text.index("⦘") + 1])
                 else:
@@ -103,7 +112,8 @@ def segments(pages: list) -> list:
             if body[start:head_end].strip():
                 # Inside a quotation a line is matn, whatever word it starts with.
                 quoted = current is not None and open_quotes > 0
-                kind = None if quoted else _opening(body[start:head_end])
+                unfinished = broken and current is not None and current["kind"] != "heading" and tail[-1:] not in SENTENCE_ENDS
+                kind = None if quoted or unfinished else _opening(body[start:head_end])
                 if kind is None and current is not None and current["kind"] == "heading":
                     kind = "chapter_text"
                 if kind is not None:
@@ -111,6 +121,7 @@ def segments(pages: list) -> list:
                 elif current is None:
                     current = open_segment("unnumbered", start, open_start=True)
                 add(start, head_end)
+            broken = False
             for i, marker in enumerate(inside):
                 current = open_segment("numbered", marker.start, marker)
                 add(marker.end, inside[i + 1].start if i + 1 < len(inside) else end)
@@ -154,7 +165,7 @@ def _tidy(text: str) -> str:
     return " ".join(PAGE_MARK.sub(" ", text).split())
 
 
-def _narrators(group: list, pages: dict, overrides: list) -> list:
+def _narrators(group: list, pages: dict, overrides: list, book_id: int) -> list:
     """The linked names of a report, once per id, in the order they appear."""
     pieces = [(segment, *span) for segment in group for span in segment["spans"]]
     found = []  # (position, page, link, words before it)
@@ -173,7 +184,12 @@ def _narrators(group: list, pages: dict, overrides: list) -> list:
             found.append(((order, link["start"]), page_id, link, _tidy(body[since:link["start"]])))
             previous = (segment["segment_id"], page_id, link["end"])
 
-    transmitted = any(link["id"] == FIRABRI for _, _, link, _ in found)
+    if book_id == MUSLIM:
+        transmitters = {IBN_SUFYAN}
+    elif any(link["id"] == FIRABRI for _, _, link, _ in found):
+        transmitters = {FIRABRI, BUKHARI}
+    else:
+        transmitters = set()
     out, seen = [], set()
     for position, page_id, link, before in found:
         printed = _tidy(pages[page_id]["body"][link["start"]:link["end"]])
@@ -185,7 +201,7 @@ def _narrators(group: list, pages: dict, overrides: list) -> list:
             "name_in_chain_clean": cleaned,
             "name_in_chain_plain": names.plain(cleaned),
             "zone": "unknown" if quote_at is None else "sanad" if position < quote_at else "matn",
-            "role": "book_transmission" if transmitted and link["id"] in BOOK_TRANSMITTERS else "narrator",
+            "role": "book_transmission" if link["id"] in transmitters else "narrator",
             "before_text": before,
             "inherited_from": None,
             "id_status": "unlinked" if placeholder else "page_link",
@@ -255,24 +271,29 @@ def reports(segments: list, relations: list, pages: list, overrides: list) -> li
                         "segment_id": segment["segment_id"],
                     }
                 )
-        narrators = _narrators(group, by_page, overrides)
+        first_page = head["marker"][0] if head["marker"] else head["spans"][0][0]
+        book_id, path = by_page[first_page]["book_id"], by_page[first_page]["path"]
+        narrators = _narrators(group, by_page, overrides, book_id)
         flags = []
+        if path[:1] == [INTRODUCTION]:
+            flags.append("introduction")
+        if book_id == MUSLIM and any(IBN_SUFYAN in (n["rawi_id"], n.get("shamela_id")) for n in narrators):
+            flags.append("transmitter_addition")
         if any(s["open_start"] for s in group):
             flags.append("open_start")
         if any(n["id_status"] == "flagged" for n in narrators):
             flags.append("id_flagged")
-        first_page = head["marker"][0] if head["marker"] else head["spans"][0][0]
         text = " ".join(by_page[p]["body"][a:b] for s in group for p, a, b in s["spans"])
         if text.count("«") != text.count("»"):
             flags.append("unbalanced_quotes")
         out.append(
             {
                 "report_id": head["segment_id"],
-                "book_id": by_page[first_page]["book_id"],
+                "book_id": book_id,
                 "numbers": [p["number"] for p in parts],
                 "parts": parts,
                 "segment_ids": [s["segment_id"] for s in group],
-                "path": by_page[first_page]["path"],
+                "path": path,
                 "text": _tidy(text),
                 "narrators": narrators,
                 "flags": flags,
@@ -287,6 +308,8 @@ STATUSES = {"page_link": "من رابط الصفحة", "unlinked": "بدون ر�
 FLAGS = {
     "open_start": "بدايتها في صفحة لم تُسحب", "id_flagged": "فيها رقم راوي مشكوك فيه",
     "unbalanced_quotes": "علامات التنصيص «» فيها غير متوازنة",
+    "introduction": "من مقدمة الكتاب، وتقطيعها غير موثوق",
+    "transmitter_addition": "فيها زيادة من راوي نسخة الكتاب لم تُفصل",
 }
 
 

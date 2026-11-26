@@ -129,6 +129,19 @@ class ReportsTest(unittest.TestCase):
         self.assertIn("«", review([r]))
         self.assertIn("علامات التنصيص", review([r]))
 
+    def test_muslims_transmitter_is_not_a_chain_narrator(self):  # page 5584
+        found = [(r, n) for r in build(5584, book=711) for n in r["narrators"] if n["rawi_id"] == "16352"]
+        [(report, narrator)] = found
+        self.assertEqual(narrator["role"], "book_transmission")
+        self.assertIn("transmitter_addition", report["flags"])
+
+    def test_the_introduction_is_flagged(self):
+        parsed = fake_page("حَدَّثَنَا زَيْدٌ.", book_id=711)
+        parsed["path"] = ["مقدمة"]
+        [r] = reports_of(parsed)
+        self.assertEqual(r["flags"], ["introduction"])
+        self.assertIn("مقدمة الكتاب", review([r]))
+
     def test_same_input_same_bytes(self):
         first = run_build_to_bytes()
         self.assertTrue(first)

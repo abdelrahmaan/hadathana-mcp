@@ -71,13 +71,13 @@ def check_numbers(segments: list, overrides: list) -> list:
     """Numbers follow each other inside a run of consecutive pages."""
     corrected = number_overrides(segments, overrides)
     problems = []
-    last_page = number = local = kitab = None
+    last_page = number = local = kitab = highest = None
     for segment in segments:
         pages = [span[0] for span in segment["spans"]] + ([segment["marker"][0]] if segment["marker"] else [])
         if not pages:
             continue
         if last_page is not None and min(pages) > last_page + 1:
-            number = local = None
+            number = local = highest = None
         last_page = max(pages)
         if not segment["marker"]:
             continue
@@ -87,9 +87,11 @@ def check_numbers(segments: list, overrides: list) -> list:
             restarted = segment["local"] == 1 and segment["kitab"] != kitab
             if local is not None and segment["local"] != local + 1 and not restarted:
                 problems.append(f"{where}: local number {segment['local']} after {local}")
-            if number is not None and values[0] < number:
-                problems.append(f"{where}: number {values[0]} goes down from {number}")
-            local, kitab, number = segment["local"], segment["kitab"], values[0]
+            # Muslim prints an earlier number again where a hadith returns; only a jump ahead is wrong.
+            if highest is not None and values[0] > highest + 1:
+                problems.append(f"{where}: number {values[0]} after {highest}")
+            local, kitab = segment["local"], segment["kitab"]
+            highest = max(highest or values[0], values[0])
             continue
         for value in values:
             repeat = value == number and segment["sub"] is not None

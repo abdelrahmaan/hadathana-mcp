@@ -143,6 +143,13 @@ class FetchTest(unittest.TestCase):
                 self.assertEqual(fetch_one(url, dest, get=lambda u: body, sleep=NO_WAIT), "failed")
                 self.assertFalse(dest.exists())
 
+    def test_an_empty_text_block_is_not_saved(self):
+        body = b'<html><div class="nass" data-page-id="80">  \n </div></html>'
+        dest = self.tmp / "80.html.gz"
+        self.assertEqual(
+            fetch_one("https://shamela.ws/book/711/80", dest, get=lambda u: body, sleep=NO_WAIT), "failed"
+        )
+
 
 class CommandTest(unittest.TestCase):
     ARGS = ["711", "--pages", "80-81", "--narrators"]
@@ -175,6 +182,22 @@ class CommandTest(unittest.TestCase):
             ["bronze/711/pages/80.html.gz", "bronze/711/pages/81.html.gz", "bronze/narrators/5.html.gz"],
         )
         self.assertIn("done", self.run_command(self.fail))  # a second run asks for nothing
+
+    def test_pages_that_failed_before_are_asked_for_last(self):
+        book = self.tmp / "bronze" / "711"
+        book.mkdir(parents=True)
+        (book / "fetch_log.jsonl").write_text(
+            json.dumps({"url": "https://shamela.ws/book/711/80", "status": "failed", "at": 0}) + "\n"
+        )
+        calls = []
+
+        def get(url):
+            calls.append(url.rsplit("/", 1)[1])
+            return self.site(url)
+
+        self.ARGS = ["711", "--pages", "80-81"]
+        self.run_command(get)
+        self.assertEqual(calls, ["81", "80"])
 
     def test_the_run_limit_can_be_set(self):
         with self.assertRaises(SystemExit):

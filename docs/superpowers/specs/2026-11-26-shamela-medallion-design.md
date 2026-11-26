@@ -120,7 +120,9 @@ a `(ح)` matn is, number corrections, and any correction of an id. Corrections l
 
 - Partition: every body character is in exactly one segment, marker or footnote.
 - Rebuilding any span from silver equals the stored text; link ids equal raw.
-- Number sequence complete and ordered, except a checked-in exception list.
+- Number sequence complete and ordered, except a checked-in exception list. In Muslim an earlier
+  number may be printed again; only a jump ahead is a problem. The exception list comes with the
+  whole-book milestone.
 - Special-number field agrees with the numbers found on each page.
 - Page markers increase within a part. Relations resolve, no cycles, reruns identical.
 - Narrator flags (never changes): a student whose ambiguous teacher resolves to a rare id; a

@@ -142,9 +142,9 @@ def parse_page(html: str, book_id: int, page_id: int) -> dict:
     reader = _PageReader(page_id)
     reader.feed(html)
     reader.close()
-    if not reader.found:
-        raise ValueError(f"book {book_id} page {page_id}: no book text in the saved page")
     body = "".join(reader.body)
+    if not reader.found or not body.strip():
+        raise ValueError(f"book {book_id} page {page_id}: no book text in the saved page")
     return {
         "book_id": book_id,
         "page_id": page_id,

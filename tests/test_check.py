@@ -56,6 +56,15 @@ class CheckNumbersTest(unittest.TestCase):
         s[1]["local"] = 9
         self.assertIn("local", " ".join(check_numbers(s, [])))
 
+    def test_muslim_may_print_an_earlier_number_again(self):
+        pages = [fake_page(f"{local} - ({number}) حَدَّثَنَا.", page_id=i, book_id=711)
+                 for i, (local, number) in enumerate([("١", "١٨١١"), ("٢", "١٣٦٥"), ("٣", "١٨١٢")], 1)]
+        self.assertEqual(check_numbers(segments(pages), []), [])
+
+    def test_a_muslim_number_that_skips_ahead_is_reported(self):
+        s = segments([fake_page("١ - (٨) حَدَّثَنَا.\n٢ - (١٠) حَدَّثَنَا.", book_id=711)])
+        self.assertIn("10", " ".join(check_numbers(s, [])))
+
     def test_a_new_kitab_restarts_the_local_number(self):
         first = fake_page("٩ - (٢٢٤) حَدَّثَنَا", page_id=1, book_id=711)
         second = fake_page("١ - (٢٢٥) حَدَّثَنَا", page_id=2, book_id=711)

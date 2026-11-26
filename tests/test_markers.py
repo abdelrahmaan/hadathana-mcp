@@ -31,6 +31,15 @@ class MarkersTest(unittest.TestCase):
         [m] = find_markers("١٦ - (١٥) حَدَّثَنَا")
         self.assertEqual((m.numbers, m.local, m.sub), ((15,), 16, None))
 
+    def test_muslim_form_with_a_meem(self):
+        for text, sub in [("١٦ - (١٥ م) حَدَّثَنَا", 0), ("١٦ - (١٥ م ٢) حَدَّثَنَا", 2)]:
+            [m] = find_markers(text)
+            self.assertEqual((m.numbers, m.local, m.sub), ((15,), 16, sub))
+
+    def test_a_local_number_is_never_read_as_the_hadith_number(self):
+        for text in ("١٦ - (...) وَحَدَّثَنَا", "١٦ - (١٥ و ١٦) حَدَّثَنَا"):
+            self.assertEqual(find_markers(text), [])
+
     def test_the_other_forms_have_no_local_number(self):
         self.assertEqual([m.local for m in find_markers("٤٠٨ - ٤٠٩ - حَدَّثَنَا")], [None])
 

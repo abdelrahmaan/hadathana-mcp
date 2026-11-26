@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Python 3.9.6 on this machine: every module starts with `from __future__ import annotations`. No third-party package, no LLM step.
-- Only `fetch.py` touches the network: User-Agent `shamela-fetch/1.0`, 3 s between requests, one at a time, 3 attempts, 40 s timeout, at most 1500 requests per run. The site publishes no limit; these two numbers are cautious guesses.
+- Only `fetch.py` touches the network: User-Agent `shamela-fetch/1.0`, 3 s between requests, one at a time, 3 attempts, 40 s timeout, at most 1500 requests per run unless the owner raises it with `--limit`. The site publishes no limit; these numbers are cautious guesses.
 - Pulled content is not used to train models (`ai-train=no`) and nothing ships in an app before the Shamela project gives permission.
 - Narrator ids come only from page links. Ids `0`, `1`, `2` become `rawi_id: null`. An id changes only through `overrides.jsonl`.
 - Text is never rewritten. Every span is `[page_id, start, end]`, character offsets into silver `body`.

@@ -87,7 +87,7 @@ Ids 0, 1 and 2, which stand for "a woman", "and others" and the like, never one 
 How far a rawi id can be trusted: `page_link`, `unlinked`, `flagged` or `corrected`.
 
 **Zone**:
-Whether a name stands in the isnad, in the matn, or cannot be told.
+Whether a name stands in the isnad (value `sanad`, as the existing records spell it), in the matn, or cannot be told.
 
 **Override**:
 A decision a person made, with its evidence, that changes what the rules produced.

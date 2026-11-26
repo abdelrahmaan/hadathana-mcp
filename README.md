@@ -12,6 +12,8 @@ python3 check.py 711
 python3 -m unittest discover -s tests
 ```
 
-`fetch.py` can be run again: saved files are not asked for twice. It stops when the site refuses
+A run sends at most 1500 requests unless `--limit` raises it; raising it for a whole book is the
+owner's choice. Book 711's pages alone take about 10 hours (3.9 s each, measured on 2026-11-26),
+and its narrators come after. `fetch.py` can be run again: saved files are not asked for twice. It stops when the site refuses
 and waits a day before trying again (`data/bronze/blocked.json`). The pages and narrator data
 belong to their holders: ask the Shamela project before publishing them.
