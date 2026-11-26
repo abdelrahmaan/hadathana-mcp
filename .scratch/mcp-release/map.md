@@ -26,6 +26,7 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 ## Decisions so far
 
+- Retrieval switched on dev (2026-11-26, AK's yes after the benchmark, backend docs/evals/leaderboard.md): voyage-4-large 1024 + rerank-3-lite for the chatbot; the MCP meaning search is dense-only («meaning» mode, Hit@5 0.95 vs hybrid 0.875) with BM25 fallback, embeds on within the monthly cap. Prod switches at release by env + one index run.
 - [What qaf.ai's MCP does today](issues/09-qaf-facts.md): OAuth account required, book passages from Shamela, no isnad or narrators; free "introductory offer" of 2,500 searches/week, no end date stated; live semantic retrieval unverifiable without an account.
 - [A cache shared by the MCP and the chatbot](issues/10-cache.md): no Redis; one in-process query-vector cache shared by both (built); no whole-answer caching.
 - [The /mcp page, redesigned](issues/11-mcp-page-v2.md): built on dev — chain-into-assistant hero, animated real demo, connect in a minute.
