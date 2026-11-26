@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import contextlib
 import gzip
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
 
-from fetch import fetch_many, fetch_one, narrator_jobs, parse_ranges
+from fetch import fetch_many, fetch_one, main, narrator_jobs, parse_ranges
 
 NO_WAIT = lambda seconds: None
 
@@ -130,6 +132,54 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(fetch_one("u", dest, get=lambda u: b"<html></html>\n"), "fetched")
         self.assertEqual(fetch_one("u", dest, get=self.fail), "cached")
         self.assertEqual(gzip.decompress(dest.read_bytes()), b"<html></html>\n")
+
+    def test_a_page_without_its_text_is_not_saved(self):
+        for url, body in [
+            ("https://shamela.ws/book/711/80", b'<html><div class="nass" data-page-id="79">x</div></html>'),
+            ("https://shamela.ws/narrator/5", b"<html>please wait</html>"),
+        ]:
+            with self.subTest(url=url):
+                dest = self.tmp / "x.html.gz"
+                self.assertEqual(fetch_one(url, dest, get=lambda u: body, sleep=NO_WAIT), "failed")
+                self.assertFalse(dest.exists())
+
+
+class CommandTest(unittest.TestCase):
+    ARGS = ["711", "--pages", "80-81", "--narrators"]
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+
+    @staticmethod
+    def site(url):
+        if "/narrator/" in url:
+            return "<html><div><b>الاسم</b>: فلان</div></html>".encode()
+        page_id = url.rsplit("/", 1)[1]
+        link = '<a href="https://shamela.ws/narrator/5">x</a>'
+        return f'<html><div class="nass" data-page-id="{page_id}">{link}</div></html>'.encode()
+
+    def run_command(self, get, *extra):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            main(self.ARGS + ["--data", str(self.tmp), *extra], get=get, sleep=NO_WAIT)
+        return out.getvalue()
+
+    def saved(self):
+        return sorted(p.relative_to(self.tmp).as_posix() for p in self.tmp.rglob("*.html.gz"))
+
+    def test_one_command_fetches_pages_then_their_narrators(self):
+        self.assertIn("done", self.run_command(self.site))
+        self.assertEqual(
+            self.saved(),
+            ["bronze/711/pages/80.html.gz", "bronze/711/pages/81.html.gz", "bronze/narrators/5.html.gz"],
+        )
+        self.assertIn("done", self.run_command(self.fail))  # a second run asks for nothing
+
+    def test_the_run_limit_can_be_set(self):
+        with self.assertRaises(SystemExit):
+            self.run_command(self.site, "--limit", "1")
+        self.assertEqual(self.saved(), ["bronze/711/pages/80.html.gz"])
 
 
 if __name__ == "__main__":

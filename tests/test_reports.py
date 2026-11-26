@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from build import relations, reports, segments
+from build import relations, reports, review, segments
 from helpers import FIXTURES, OVERRIDES, ROOT, fake_page, nfc, page
 from names import clean, plain
 
@@ -33,6 +33,17 @@ def run_build_to_bytes() -> bytes:
             )
         gold = Path(folder) / "gold" / "shamela_v2" / "1681"
         return b"".join((gold / f"{name}.jsonl").read_bytes() for name in ("segments", "relations", "reports"))
+
+
+class ReviewTest(unittest.TestCase):
+    def test_every_review_line_starts_in_arabic(self):
+        sheet = review(build(516) + build(100, book=711) + build(119) + build(4511, OVERRIDES))
+        for line in sheet.splitlines():
+            content = line.lstrip("#- ")
+            if content:
+                self.assertTrue("\u0600" <= content[0] <= "\u06ff", line)
+        for expected in ("299", "300", "301", "5178", "2472", "https://shamela.ws/book/711/100", "مشكوك"):
+            self.assertIn(expected, sheet)
 
 
 class NamesTest(unittest.TestCase):
@@ -110,6 +121,13 @@ class ReportsTest(unittest.TestCase):
     def test_null_ids_are_never_merged(self):
         [r] = reports_of(fake_page("حَدَّثَنَا امْرَأَةٌ وَغَيْرُهُ", links=[("2", "امْرَأَةٌ"), ("2", "غَيْرُهُ")]))
         self.assertEqual(len(r["narrators"]), 2)
+
+    def test_a_quote_that_never_closes_is_flagged(self):
+        [r] = reports_of(fake_page("١ - حَدَّثَنَا «أَوَّلُهُ"))
+        self.assertIn("unbalanced_quotes", r["flags"])
+        self.assertEqual(build(516)[0]["flags"], [])
+        self.assertIn("«", review([r]))
+        self.assertIn("علامات التنصيص", review([r]))
 
     def test_same_input_same_bytes(self):
         first = run_build_to_bytes()

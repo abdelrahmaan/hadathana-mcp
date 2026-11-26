@@ -3,6 +3,10 @@
 
     python3 fetch.py 711 --pages-file tests/gold/pages-711.txt --narrators
 
+A whole book in one command (keeps a Mac awake while it runs):
+
+    caffeinate -i python3 fetch.py 711 --pages 1-9037 --narrators --limit 20000
+
 Saved files are never asked for again, so a run that stops continues where it was.
 One request at a time with a pause; a refusal stops everything for a day.
 """
@@ -23,7 +27,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 BASE = "https://shamela.ws"
-BRONZE = Path(__file__).parent / "data" / "bronze"
+DATA = Path(__file__).parent / "data"
 # The site publishes no limit; the pause and the run limit are cautious guesses.
 PAUSE = 3.0
 LIMIT = 1500
@@ -33,6 +37,7 @@ BACKOFF = (30, 60, 120)
 COOL_DOWN = 24 * 3600
 MAX_FAILURES = 5
 PLACEHOLDERS = {"0", "1", "2"}  # "a woman", "and others": not one person
+PROFILE = re.compile(r"<b[^>]*>\s*الاسم".encode())
 
 
 def parse_ranges(spec: str) -> list[int]:
@@ -49,6 +54,16 @@ def http_get(url: str) -> bytes:
         if response.headers.get("cf-mitigated"):
             raise urllib.error.HTTPError(url, 403, "challenge page", response.headers, None)
         return response.read()
+
+
+def _is_whole(url: str, body: bytes) -> bool:
+    """All of the page that was asked for, not a cut-off or a stand-in answered with 200."""
+    if not body.rstrip().endswith(b"</html>"):
+        return False
+    page = re.search(r"/book/\d+/(\d+)$", url)
+    if page:
+        return f'data-page-id="{page[1]}"'.encode() in body
+    return bool(PROFILE.search(body)) if "/narrator/" in url else True
 
 
 def fetch_one(
@@ -78,7 +93,7 @@ def fetch_one(
         except (OSError, http.client.HTTPException):
             pass
         else:
-            if body.rstrip().endswith(b"</html>"):
+            if _is_whole(url, body):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 partial = dest.with_name(dest.name + ".tmp")
                 partial.write_bytes(gzip.compress(body))
@@ -143,22 +158,27 @@ def narrator_jobs(pages: Iterable[bytes], folder: Path) -> list[tuple[str, Path]
     ]
 
 
-def main() -> None:
+def main(argv: Optional[list] = None, get: Callable[[str], bytes] = http_get, sleep=time.sleep) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("book", type=int)
-    parser.add_argument("--pages-file", type=Path, help="page ids such as 5,79-83")
+    wanted = parser.add_mutually_exclusive_group()
+    wanted.add_argument("--pages", help="page ids such as 5,79-83 or 1-9037")
+    wanted.add_argument("--pages-file", type=Path, help="a file holding such a list")
     parser.add_argument("--narrators", action="store_true", help="also fetch every narrator the saved pages link to")
-    args = parser.parse_args()
+    parser.add_argument("--limit", type=int, default=LIMIT, help=f"most requests in this run (default {LIMIT})")
+    parser.add_argument("--data", type=Path, default=DATA)
+    args = parser.parse_args(argv)
 
-    book = BRONZE / str(args.book)
+    bronze = args.data / "bronze"
+    book = bronze / str(args.book)
     book.mkdir(parents=True, exist_ok=True)
     counts: Counter = Counter()
     requests = 0
 
-    def get(url):
+    def counted(url):
         nonlocal requests
         requests += 1
-        return http_get(url)
+        return get(url)
 
     def run(jobs: list) -> str:
         def report(url, status):
@@ -168,15 +188,19 @@ def main() -> None:
             if status != "cached":
                 print(f"{status}: {url}", flush=True)
 
-        return fetch_many(jobs, BRONZE / "blocked.json", get=get, limit=LIMIT - requests, report=report)
+        return fetch_many(
+            jobs, bronze / "blocked.json", get=counted, sleep=sleep, limit=args.limit - requests, report=report
+        )
 
-    outcome: Optional[str] = "done"
-    if args.pages_file:
-        ids = parse_ranges(args.pages_file.read_text(encoding="utf-8"))
-        outcome = run([(f"{BASE}/book/{args.book}/{i}", book / "pages" / f"{i}.html.gz") for i in ids])
+    outcome = "done"
+    spec = args.pages_file.read_text(encoding="utf-8") if args.pages_file else args.pages
+    if spec:
+        outcome = run(
+            [(f"{BASE}/book/{args.book}/{i}", book / "pages" / f"{i}.html.gz") for i in parse_ranges(spec)]
+        )
     if args.narrators and outcome == "done":
         pages = (gzip.decompress(f.read_bytes()) for f in sorted((book / "pages").glob("*.html.gz")))
-        outcome = run(narrator_jobs(pages, BRONZE / "narrators"))
+        outcome = run(narrator_jobs(pages, bronze / "narrators"))
 
     print(f"{outcome}: {dict(counts)}, {requests} requests")
     if outcome != "done" or counts["failed"] or counts["missing"]:

@@ -46,6 +46,21 @@ class SegmentsTest(unittest.TestCase):
         self.assertEqual({x["kitab"] for x in s}, {"كتاب الإيمان"})
         self.assertEqual(relations(s, pages), [])
 
+    def test_a_numbered_chapter_title_is_a_heading(self):
+        found = segments([page(79, 711)])
+        self.assertEqual([x["kind"] for x in found], ["heading", "heading", "chapter_text"])
+        self.assertEqual([x["numbers"] for x in found], [[], [], []])
+
+    def test_a_chain_verb_inside_the_quoted_matn_does_not_cut(self):  # page 8046
+        pages = [page(8046, 711)]
+        [only] = segments(pages)
+        self.assertEqual((only["kind"], only["numbers"]), ("numbered", [2643]))
+        self.assertIn(nfc("حَدَّثَنَا رَسُولُ اللهِ"), nfc(text_of(only, pages)))
+
+    def test_a_line_starting_with_a_heading_word_inside_a_quote_stays(self):
+        found = segments([fake_page("١ - حَدَّثَنَا «أَوَّلُهُ\nكِتَابُ اللهِ الْقِصَاصُ».\nبَابُ كَذَا")])
+        self.assertEqual([x["kind"] for x in found], ["numbered", "heading"])
+
     def test_a_route_that_opens_with_it_is_a_new_chain(self):
         s = segments([fake_page("١ - (٥) حَدَّثَنَا زَيْدٌ.\nوَحَدَّثَنَاهُ عَمْرٌو بِهَذَا.")])
         self.assertEqual([x["kind"] for x in s], ["numbered", "unnumbered"])

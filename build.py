@@ -19,7 +19,7 @@ ACCEPTED = {"auto", "approved"}
 
 # On a paragraph's first words, diacritics removed. First match wins.
 OPENINGS = [
-    ("heading", re.compile(r"^(﷽|(كتاب|باب)\b)")),
+    ("heading", re.compile(r"^(?:[٠-٩]+\s*[-–]\s*)?\[?\s*(﷽|(كتاب|باب)\b)")),
     ("note", re.compile(r"^و?تابعه")),
     ("firabri_addition", re.compile(r"^قال الفربري")),
     ("author_comment", re.compile(r"^قال أبو عبد الله")),
@@ -46,6 +46,7 @@ def segments(pages: list) -> list:
     current = None
     previous_page = None
     waiting: list = []  # page marks met before any segment could take them
+    open_quotes = 0  # of the current segment
 
     for page in pages:
         page_id, body = page["page_id"], page["body"]
@@ -54,7 +55,9 @@ def segments(pages: list) -> list:
         previous_page = (page["book_id"], page_id)
 
         def add(start, end):
+            nonlocal open_quotes
             text = body[start:end]
+            open_quotes += text.count("«") - text.count("»")
             start += len(text) - len(text.lstrip())
             end -= len(text) - len(text.rstrip())
             if start >= end:
@@ -66,6 +69,8 @@ def segments(pages: list) -> list:
                 spans.append([page_id, start, end])
 
         def open_segment(kind, start, marker=None, open_start=False):
+            nonlocal open_quotes
+            open_quotes = 0
             segment = {
                 "segment_id": f"{page['book_id']}:{page_id}:{start}",
                 "kind": kind,
@@ -96,7 +101,9 @@ def segments(pages: list) -> list:
             inside = [m for m in markers if start <= m.start < end]
             head_end = inside[0].start if inside else end
             if body[start:head_end].strip():
-                kind = _opening(body[start:head_end])
+                # Inside a quotation a line is matn, whatever word it starts with.
+                quoted = current is not None and open_quotes > 0
+                kind = None if quoted else _opening(body[start:head_end])
                 if kind is None and current is not None and current["kind"] == "heading":
                     kind = "chapter_text"
                 if kind is not None:
@@ -256,6 +263,8 @@ def reports(segments: list, relations: list, pages: list, overrides: list) -> li
             flags.append("id_flagged")
         first_page = head["marker"][0] if head["marker"] else head["spans"][0][0]
         text = " ".join(by_page[p]["body"][a:b] for s in group for p, a, b in s["spans"])
+        if text.count("«") != text.count("»"):
+            flags.append("unbalanced_quotes")
         out.append(
             {
                 "report_id": head["segment_id"],
@@ -272,10 +281,50 @@ def reports(segments: list, relations: list, pages: list, overrides: list) -> li
     return out
 
 
+ZONES = {"sanad": "في السند", "matn": "في المتن", "unknown": "موضعه غير محدد"}
+ROLES = {"narrator": "راوي", "book_transmission": "راوي نسخة الكتاب"}
+STATUSES = {"page_link": "من رابط الصفحة", "unlinked": "بدون رقم", "flagged": "مشكوك فيه", "corrected": "متصحح"}
+FLAGS = {
+    "open_start": "بدايتها في صفحة لم تُسحب", "id_flagged": "فيها رقم راوي مشكوك فيه",
+    "unbalanced_quotes": "علامات التنصيص «» فيها غير متوازنة",
+}
+
+
+def review(reports: list) -> str:
+    """A sheet a person reads next to the book. Every line starts in Arabic."""
+    lines = ["# ملف مراجعة الروايات", ""]
+    for r in reports:
+        book, page_id, _ = r["report_id"].split(":")
+        numbers = " و ".join(str(n) for n in r["numbers"])
+        lines += [f"## رواية رقم {numbers}" if numbers else "## رواية بلا رقم", ""]
+        locals_ = [str(p["local_number"]) for p in r["parts"] if p["local_number"] is not None]
+        if locals_:
+            lines.append(f"- الترتيب داخل الكتاب: {'، '.join(locals_)}")
+        printed = [str(p["number_printed"]) for p in r["parts"] if p["number_printed"] is not None]
+        if printed:
+            lines.append(f"- المطبوع في الصفحة قبل التصحيح: {'، '.join(printed)}")
+        lines.append(f"- الموضع: {' ← '.join(r['path']) or 'غير معروف'}")
+        lines.append(f"- الصفحة: https://shamela.ws/book/{book}/{page_id}")
+        lines.append(f"- النص: {r['text']}")
+        lines += [f"- تنبيه: {FLAGS[flag]}" for flag in r["flags"]]
+        lines += ["", "الرواة:" if r["narrators"] else "لا توجد روابط رواة.", ""]
+        for n in r["narrators"]:
+            line = (
+                f"- الراوي: {n['name_in_chain_clean']} | المعرف: {n['rawi_id'] or 'لا يوجد'} | "
+                f"{ZONES[n['zone']]} | {ROLES[n['role']]} | {STATUSES[n['id_status']]}"
+            )
+            if "evidence" in n:
+                line += f" | المقترح: {n['suggested_id'] or 'غير محدد'} | الدليل: {n['evidence']}"
+            lines.append(line)
+        lines.append("")
+    return "\n".join(lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("book", type=int)
     parser.add_argument("--data", type=Path, default=DATA)
+    parser.add_argument("--review", type=Path, help="also write a sheet to read next to the book")
     args = parser.parse_args()
 
     pages = load(args.book, args.data)
@@ -285,6 +334,9 @@ def main() -> None:
     gold = args.data / "gold" / "shamela_v2" / str(args.book)
     for name, rows in (("segments", parts), ("relations", links), ("reports", built)):
         write_jsonl(gold / f"{name}.jsonl", rows)
+    if args.review:
+        args.review.parent.mkdir(parents=True, exist_ok=True)
+        args.review.write_text(review(built), encoding="utf-8")
     print(f"{len(parts)} segments, {len(links)} relations and {len(built)} reports written to {gold}")
 
 
