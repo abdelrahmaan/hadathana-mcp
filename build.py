@@ -2,10 +2,20 @@
 """Gold: everything decided by a rule or a person on top of the pages as printed."""
 from __future__ import annotations
 
+import argparse
 import re
+from pathlib import Path
 
+import names
 from markers import find_markers, strip_marks
-from parse import PAGE_MARK
+from parse import DATA, PAGE_MARK, load, read_jsonl, write_jsonl
+
+OVERRIDES = Path(__file__).parent / "overrides.jsonl"
+PLACEHOLDERS = {"0", "1", "2"}  # "a woman", "and others": not one person
+# Al-Firabri and al-Bukhari opening a passage are the book's transmitters, not its chain.
+FIRABRI = "17553"
+BOOK_TRANSMITTERS = {FIRABRI, "5495"}
+ACCEPTED = {"auto", "approved"}
 
 # On a paragraph's first words, diacritics removed. First match wins.
 OPENINGS = [
@@ -131,3 +141,152 @@ def relations(segments: list, pages: list) -> list:
         open_quotes += text.count("«") - text.count("»")
         previous = segment
     return out
+
+
+def _tidy(text: str) -> str:
+    return " ".join(PAGE_MARK.sub(" ", text).split())
+
+
+def _narrators(group: list, pages: dict, overrides: list) -> list:
+    """The linked names of a report, once per id, in the order they appear."""
+    pieces = [(segment, *span) for segment in group for span in segment["spans"]]
+    found = []  # (position, page, link, words before it)
+    quote_at = None
+    previous = None  # (segment id, page id, end of the previous link)
+    for order, (segment, page_id, start, end) in enumerate(pieces):
+        body = pages[page_id]["body"]
+        if quote_at is None and "«" in body[start:end]:
+            quote_at = (order, body.index("«", start))
+        for link in pages[page_id]["links"]:
+            if not start <= link["start"] < end:
+                continue
+            since = start
+            if previous and previous[:2] == (segment["segment_id"], page_id):
+                since = max(start, previous[2])
+            found.append(((order, link["start"]), page_id, link, _tidy(body[since:link["start"]])))
+            previous = (segment["segment_id"], page_id, link["end"])
+
+    transmitted = any(link["id"] == FIRABRI for _, _, link, _ in found)
+    out, seen = [], set()
+    for position, page_id, link, before in found:
+        printed = _tidy(pages[page_id]["body"][link["start"]:link["end"]])
+        cleaned = names.clean(printed)
+        placeholder = link["id"] in PLACEHOLDERS
+        narrator = {
+            "rawi_id": None if placeholder else link["id"],
+            "name_in_chain": printed,
+            "name_in_chain_clean": cleaned,
+            "name_in_chain_plain": names.plain(cleaned),
+            "zone": "unknown" if quote_at is None else "sanad" if position < quote_at else "matn",
+            "role": "book_transmission" if transmitted and link["id"] in BOOK_TRANSMITTERS else "narrator",
+            "before_text": before,
+            "inherited_from": None,
+            "id_status": "unlinked" if placeholder else "page_link",
+        }
+        if placeholder:
+            narrator["shamela_id"] = link["id"]
+        for o in overrides:
+            if (o["type"], o["book"], o["page"]) == ("narrator", pages[page_id]["book_id"], page_id) and o[
+                "shamela_id"
+            ] == link["id"]:
+                narrator.update(id_status=o["status"], suggested_id=o["suggested_id"], evidence=o["evidence"])
+                if o["status"] == "corrected":
+                    narrator.update(rawi_id=o["suggested_id"], shamela_id=link["id"])
+        key = narrator["rawi_id"]
+        if key is None or key not in seen:
+            out.append(narrator)
+            seen.add(key)
+    return out
+
+
+def number_overrides(segments: list, overrides: list) -> dict:
+    """segment_id -> the number a person put in place of a misprinted one."""
+    wanted = {(o["book"], o["page"], o["marker_index"]): o["number"] for o in overrides if o["type"] == "number"}
+    out, count = {}, {}
+    for segment in segments:
+        if not segment["marker"]:
+            continue
+        book = int(segment["segment_id"].split(":")[0])
+        page_id = segment["marker"][0]
+        index = count.get((book, page_id), 0)
+        count[(book, page_id)] = index + 1
+        if (book, page_id, index) in wanted:
+            out[segment["segment_id"]] = wanted[(book, page_id, index)]
+    return out
+
+
+def reports(segments: list, relations: list, pages: list, overrides: list) -> list:
+    """The product: the chain segments joined by accepted relations."""
+    by_page = {p["page_id"]: p for p in pages}
+    joined = {r["from"]: r["to"] for r in relations if r["status"] in ACCEPTED}
+    groups: list = []
+    group_of: dict = {}
+    for segment in segments:
+        if segment["kind"] not in CHAINS:
+            continue
+        group = group_of.get(joined.get(segment["segment_id"]))
+        if group is None:
+            group = []
+            groups.append(group)
+        group.append(segment)
+        group_of[segment["segment_id"]] = group
+
+    corrected = number_overrides(segments, overrides)
+    out = []
+    for group in groups:
+        head = group[0]
+        parts = []
+        for segment in group:
+            for printed in segment["numbers"]:
+                number = corrected.get(segment["segment_id"], printed)
+                parts.append(
+                    {
+                        "number": number,
+                        "local_number": segment["local"],
+                        "sub": segment["sub"],
+                        "number_printed": printed if number != printed else None,
+                        "segment_id": segment["segment_id"],
+                    }
+                )
+        narrators = _narrators(group, by_page, overrides)
+        flags = []
+        if any(s["open_start"] for s in group):
+            flags.append("open_start")
+        if any(n["id_status"] == "flagged" for n in narrators):
+            flags.append("id_flagged")
+        first_page = head["marker"][0] if head["marker"] else head["spans"][0][0]
+        text = " ".join(by_page[p]["body"][a:b] for s in group for p, a, b in s["spans"])
+        out.append(
+            {
+                "report_id": head["segment_id"],
+                "book_id": by_page[first_page]["book_id"],
+                "numbers": [p["number"] for p in parts],
+                "parts": parts,
+                "segment_ids": [s["segment_id"] for s in group],
+                "path": by_page[first_page]["path"],
+                "text": _tidy(text),
+                "narrators": narrators,
+                "flags": flags,
+            }
+        )
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("book", type=int)
+    parser.add_argument("--data", type=Path, default=DATA)
+    args = parser.parse_args()
+
+    pages = load(args.book, args.data)
+    parts = segments(pages)
+    links = relations(parts, pages)
+    built = reports(parts, links, pages, read_jsonl(OVERRIDES))
+    gold = args.data / "gold" / "shamela_v2" / str(args.book)
+    for name, rows in (("segments", parts), ("relations", links), ("reports", built)):
+        write_jsonl(gold / f"{name}.jsonl", rows)
+    print(f"{len(parts)} segments, {len(links)} relations and {len(built)} reports written to {gold}")
+
+
+if __name__ == "__main__":
+    main()

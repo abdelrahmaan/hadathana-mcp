@@ -5,9 +5,11 @@ import gzip
 import unicodedata
 from pathlib import Path
 
-from parse import parse_page
+from parse import parse_page, read_jsonl
 
+ROOT = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
+OVERRIDES = read_jsonl(ROOT / "overrides.jsonl")
 
 
 def nfc(text: str) -> str:
