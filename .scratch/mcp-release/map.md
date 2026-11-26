@@ -42,9 +42,18 @@ hadathana.app/mcp explains it better than qaf.ai/mcp; and a Claude session is sh
 
 - Future plan (AK 2026-11-26): paid tiers for the MCP/API like qaf.ai's (Free/Pro/Max) but with a higher quota at the
   same prices; needs accounts or keys for MCP, metering, and billing — after launch and real usage numbers.
-- More collections from Shamela or open datasets (AK wants all hadith data): licence and source research running.
+- More collections (AK wants all hadith data, with an id per narrator like Podia). Measured 2026-11-26: hadith-kg
+  (HF emadjumaah/hadith-kg, CC-BY-4.0; meta says source "mongodump hadithdb/hadith (2017-10-12)") has 715,790 hadith,
+  577,024 chains of narrator ids, 49,819 biographies. On 500 sampled Bukhari hadiths aligned by text (483 matched,
+  427 chains of equal length), Podia id → their id agrees on 95.9% of 2,185 links, their id → Podia 96.6%; the
+  disagreements seen are alignment noise (a different chain of the same hadith) and their placeholder ids for a gap
+  (30000 «موضع انقطاع», 30002 «موضع إرسال»). Their Bukhari is the Ibn Kathir/Yamama edition (7,031 records): numbering
+  differs from ours. Open: the 2017 dump's origin and licence chain; a written licence from Turath/Nuqayah or Shamela
+  for production.
 
-- Which embedding model (research 2026-11-26: Qwen3-Embedding-8B via API scores best on Arabic MIRACL 79.2 vs Cohere
+- Embedding switch (eval 2026-11-26, backend branch embed-eval e1caad9, docs/evals/retrieval-2026-11-26.md, 80
+  queries, $0.76): gemini-embedding-001 at 1536 beats Cohere v4 (hybrid + same rerank: Hit@5 0.90 vs 0.76, MRR
+  +0.11, CI +0.04..+0.20), same dims, ~same cost, $0.10 re-embed. Waits on AK's yes. Earlier desk research: (research 2026-11-26: Qwen3-Embedding-8B via API scores best on Arabic MIRACL 79.2 vs Cohere
   v4 75.1, ~$0.06/month at the cap; gemini-embedding-001 78.8; self-host embeddinggemma-300m $0). Needs a 50–100
   query eval on our corpus before switching, and AK's yes on any spend.
 - Meaning search on the site itself, and «روايات أخرى لهذا الحديث» on the hadith page.
