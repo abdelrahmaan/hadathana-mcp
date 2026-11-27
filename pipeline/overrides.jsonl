@@ -1,0 +1,7 @@
+{"type":"number","book":1681,"page":6042,"marker_index":1,"number":4034,"evidence":"4032 is on page 6041, 4035 on page 6043"}
+{"type":"number","book":1681,"page":9852,"marker_index":0,"number":6591,"evidence":"6590 is on page 9851, 6593 on page 9853; 6592 is printed twice"}
+{"type":"narrator","book":1681,"page":4511,"shamela_id":"2478","status":"flagged","suggested_id":"2472","evidence":"https://shamela.ws/book/1673/3246"}
+{"type":"narrator","book":1681,"page":3780,"shamela_id":"6006","status":"flagged","suggested_id":null,"evidence":"https://shamela.ws/book/1673/2835"}
+{"type":"narrator","book":1681,"page":1158,"shamela_id":"2478","status":"flagged","suggested_id":"2472","evidence":"rule stated at https://shamela.ws/book/1673/7306"}
+{"type":"narrator","book":1681,"page":8021,"shamela_id":"2478","status":"flagged","suggested_id":"2472","evidence":"rule stated at https://shamela.ws/book/1673/7306"}
+{"type":"narrator","book":1681,"page":10388,"shamela_id":"13316","status":"flagged","suggested_id":null,"evidence":"profile gives death in 284-287 AH, long after al-Bukhari"}
