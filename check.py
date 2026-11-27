@@ -15,7 +15,7 @@ import sys
 from html import unescape
 from pathlib import Path
 
-from build import OVERRIDES, number_overrides
+from build import MUSLIM, OVERRIDES, number_overrides
 from parse import DATA, load, read_jsonl
 
 BUTTON = re.compile(r'(?s)<a\b[^>]*class="btn_tag[^"]*"[^>]*>.*?</a>')
@@ -71,30 +71,33 @@ def check_numbers(segments: list, overrides: list) -> list:
     """Numbers follow each other inside a run of consecutive pages."""
     corrected = number_overrides(segments, overrides)
     problems = []
-    last_page = number = local = kitab = highest = None
+    last_page = number = local = first_local = kitab = highest = None
     for segment in segments:
         pages = [span[0] for span in segment["spans"]] + ([segment["marker"][0]] if segment["marker"] else [])
         if not pages:
             continue
         if last_page is not None and min(pages) > last_page + 1:
-            number = local = highest = None
+            number = local = first_local = highest = None
         last_page = max(pages)
         if not segment["marker"]:
             continue
         where = f"page {segment['marker'][0]}"
         values = [corrected.get(segment["segment_id"], n) for n in segment["numbers"]]
-        if segment["local"] is not None:
-            restarted = segment["local"] == 1 and segment["kitab"] != kitab
-            # The edition prints one entry number again: on a further route of the same hadith,
-            # or on the next hadith when both are told on one chain.
-            repeated = segment["local"] == local and values[0] - (number or 0) in (0, 1)
-            if local is not None and segment["local"] != local + 1 and not restarted and not repeated:
-                problems.append(f"{where}: local number {segment['local']} after {local}")
+        if segment["local"] is not None or segment["segment_id"].startswith(f"{MUSLIM}:"):
+            if segment["local"] is not None:  # a bracketed number alone has no entry number
+                restarted = segment["local"] == 1 and segment["kitab"] != kitab
+                # The edition prints one entry number again: on a further route of the same hadith,
+                # or on the next hadith when both are told on one chain.
+                repeated = segment["local"] in (local, first_local) and values[0] - (number or 0) in (0, 1)
+                if local is not None and segment["local"] != local + 1 and not restarted and not repeated:
+                    problems.append(f"{where}: local number {segment['local']} after {local}")
+                first_local, local = segment["local"], segment["local_end"] or segment["local"]
+                kitab, number = segment["kitab"], values[0]
             # Muslim prints an earlier number again where a hadith returns; only a jump ahead is wrong.
-            if highest is not None and values[0] > highest + 1:
-                problems.append(f"{where}: number {values[0]} after {highest}")
-            local, kitab, number = segment["local"], segment["kitab"], values[0]
-            highest = max(highest or values[0], values[0])
+            for value in values:
+                if highest is not None and value > highest + 1:
+                    problems.append(f"{where}: number {value} after {highest}")
+                highest = max(highest or value, value)
             continue
         for value in values:
             repeat = value == number and segment["sub"] is not None

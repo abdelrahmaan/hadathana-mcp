@@ -104,8 +104,10 @@ step. No graph library.
 ## Rules
 
 - Number grammar: digits, ranges (`408 - 409 -`), meem forms (`(م)`, `م (3)`, `(م 1)`), dash
-  optional only in listed cases; excludes page markers, footnote refs, chapter numbers.
-- A marker inside an open quote gives `continues_matn`.
+  optional only in listed cases; excludes page markers, footnote refs, chapter numbers. Muslim
+  also prints `(3008)` alone at the start of a line (3 or 4 digits) and `a/ b` in either part.
+- A marker inside an open quote gives `continues_matn`; so does a bracketed number alone on its
+  line unless a new chain follows it.
 - Dependent openers (`qala`, `wa`, `fa`, `wa-bi-isnadih`) propose a relation.
 - Quoted text (`c2`) is not "the matn". Unsure matn boundary: null plus a review row.
 - Review rows point at spans.

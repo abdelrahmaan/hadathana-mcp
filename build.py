@@ -85,6 +85,7 @@ def segments(pages: list) -> list:
                 "numbers": list(marker.numbers) if marker else [],
                 "sub": marker.sub if marker else None,
                 "local": marker.local if marker else None,
+                "local_end": marker.local_end if marker else None,
                 "kitab": page["path"][0] if page["path"] else None,
                 "marker": [page_id, marker.start, marker.end] if marker else None,
                 "spans": [],
@@ -129,33 +130,39 @@ def segments(pages: list) -> list:
 
 
 def relations(segments: list, pages: list) -> list:
-    """A number printed while a quotation is still open continues the same matn."""
+    """A number printed while a quotation is still open continues the same matn, and so does a
+    bracketed number alone on its line unless a new chain follows it."""
     bodies = {p["page_id"]: p["body"] for p in pages}
     out = []
     open_quotes = 0
     previous = None
     for segment in segments:
         first_page = segment["marker"][0] if segment["marker"] else None
+        text = "".join(bodies[page_id][a:b] for page_id, a, b in segment["spans"])
+        rule = None
         if (
             segment["kind"] == "numbered"
             and previous is not None
             and previous["kind"] in CHAINS
-            and open_quotes > 0
             and previous["spans"]
             and first_page - previous["spans"][-1][0] in (0, 1)
         ):
+            if open_quotes > 0:
+                rule = "marker_inside_quote"
+            elif bodies[first_page][segment["marker"][1]] == "(" and _opening(text) != "unnumbered":
+                rule = "bare_number_in_narration"
+        if rule:
             out.append(
                 {
                     "from": segment["segment_id"],
                     "to": previous["segment_id"],
                     "type": "continues_matn",
-                    "rule": "marker_inside_quote",
+                    "rule": rule,
                     "status": "auto",
                 }
             )
         else:
             open_quotes = 0
-        text = "".join(bodies[page_id][a:b] for page_id, a, b in segment["spans"])
         open_quotes += text.count("«") - text.count("»")
         previous = segment
     return out

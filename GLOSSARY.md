@@ -30,7 +30,7 @@ The top division of the book that a page belongs to.
 _Avoid_: Chapter
 
 **Marker**:
-The printed number that opens a piece of text, such as `299 -` or `16 - (15)`.
+The printed number that opens a piece of text, such as `299 -`, `16 - (15)`, or in Sahih Muslim `(3008)` alone on its line.
 _Avoid_: Hadith id
 
 **Number**:

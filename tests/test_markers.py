@@ -44,6 +44,26 @@ class MarkersTest(unittest.TestCase):
         for text in ("١٦ - (...) وَحَدَّثَنَا", "١٦ - (١٥ و ١٦) حَدَّثَنَا"):
             self.assertEqual(find_markers(text), [])
 
+    def test_a_bracketed_number_that_opens_a_line_is_a_mark(self):  # pages 625 and 8980
+        for text in ("(٢٢٤) حَدَّثَنَا", " (٢٢٤) حَدَّثَنَا", "فَقَامَ.\n(٣٠٠٨) ثُمَّ"):
+            with self.subTest(text=text):
+                [m] = find_markers(text)
+                self.assertEqual((len(m.numbers), m.local, m.sub), (1, None, None))
+                self.assertEqual((text[m.start], text[m.end - 1]), ("(", ")"))
+
+    def test_a_bracketed_number_inside_a_line_or_a_footnote_mark_is_not(self):
+        for text in ("السَّمَاءِ (٢٨٣٠) قَالَ", "فَقَامَ.\n(١) فِي نُسْخَةٍ", "١٦ - (...) وَحَدَّثَنَا"):
+            with self.subTest(text=text):
+                self.assertEqual(find_markers(text), [])
+
+    def test_one_entry_may_print_two_hadith_numbers(self):  # page 5257
+        [m] = find_markers("٢٥ - (١٦٩٧/ ١٦٩٨) حَدَّثَنَا")
+        self.assertEqual((m.numbers, m.local, m.local_end), ((1697, 1698), 25, None))
+
+    def test_one_mark_may_print_two_entry_numbers(self):  # page 1995
+        [m] = find_markers("١٠٦/ ١٠٧ - (٧٣٠) حَدَّثَنَا")
+        self.assertEqual((m.numbers, m.local, m.local_end), ((730,), 106, 107))
+
     def test_the_other_forms_have_no_local_number(self):
         self.assertEqual([m.local for m in find_markers("٤٠٨ - ٤٠٩ - حَدَّثَنَا")], [None])
 

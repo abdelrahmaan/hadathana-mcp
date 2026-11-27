@@ -51,6 +51,22 @@ class SegmentsTest(unittest.TestCase):
         self.assertEqual([x["kind"] for x in found], ["heading", "heading", "chapter_text"])
         self.assertEqual([x["numbers"] for x in found], [[], [], []])
 
+    def test_a_bare_number_followed_by_a_chain_opens_its_own_narration(self):  # page 625
+        pages = [page(625, 711)]
+        s = segments(pages)
+        self.assertEqual([x["numbers"] for x in s], [[224]])
+        self.assertEqual(relations(s, pages), [])
+
+    def test_a_bare_number_inside_a_story_continues_it(self):  # page 8980, Jabir's long narration
+        pages = [page(8980, 711)]
+        s = segments(pages)
+        self.assertEqual([x["numbers"][0] for x in s], list(range(3006, 3015)))
+        found = relations(s, pages)
+        self.assertEqual(
+            [(r["from"], r["to"]) for r in found], [(b["segment_id"], a["segment_id"]) for a, b in zip(s, s[1:])]
+        )
+        self.assertIn("bare_number_in_narration", {r["rule"] for r in found})
+
     def test_a_chain_verb_inside_the_quoted_matn_does_not_cut(self):  # page 8046
         pages = [page(8046, 711)]
         [only] = segments(pages)

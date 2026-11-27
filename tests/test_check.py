@@ -77,6 +77,19 @@ class CheckNumbersTest(unittest.TestCase):
         s = segments([fake_page("٦ - (٩) حَدَّثَنَا.\n٦ - (٨) حَدَّثَنَا.", book_id=711)])
         self.assertIn("local", " ".join(check_numbers(s, [])))
 
+    def test_a_bare_number_may_go_back_and_keeps_the_entry_count(self):
+        s = segments([fake_page("١ - (٩٢٨) حَدَّثَنَا.\n(٩٢٧) فَقَالَ.\n٢ - (٩٢٩) حَدَّثَنَا.", book_id=711)])
+        self.assertEqual(check_numbers(s, []), [])
+
+    def test_two_numbers_in_one_entry_are_both_counted(self):
+        body = ("٢٤ - (١٦٩٦) حَدَّثَنَا.\n٢٥ - (١٦٩٧/ ١٦٩٨) حَدَّثَنَا.\n"
+                "٢٥ - (١٦٩٧/ ١٦٩٨) حَدَّثَنَا.\n٢٦ - (١٦٩٩) حَدَّثَنَا.")
+        self.assertEqual(check_numbers(segments([fake_page(body, book_id=711)]), []), [])
+
+    def test_two_entry_numbers_in_one_mark_are_both_counted(self):
+        body = "١٠٥ - (٧٣٠) حَدَّثَنَا.\n١٠٦/ ١٠٧ - (٧٣٠) حَدَّثَنَا.\n١٠٨ - (٧٣١) حَدَّثَنَا."
+        self.assertEqual(check_numbers(segments([fake_page(body, book_id=711)]), []), [])
+
     def test_a_new_kitab_restarts_the_local_number(self):
         first = fake_page("٩ - (٢٢٤) حَدَّثَنَا", page_id=1, book_id=711)
         second = fake_page("١ - (٢٢٥) حَدَّثَنَا", page_id=2, book_id=711)
