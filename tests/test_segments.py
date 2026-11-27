@@ -51,6 +51,21 @@ class SegmentsTest(unittest.TestCase):
         self.assertEqual([x["kind"] for x in found], ["heading", "heading", "chapter_text"])
         self.assertEqual([x["numbers"] for x in found], [[], [], []])
 
+    def test_a_chain_behind_a_list_mark_opens_its_own_narration(self):  # pages 18-19, the introduction
+        pages = [page(18, 711), page(19, 711)]
+        s = segments(pages)
+        self.assertEqual(s[-1]["kind"], "unnumbered")
+        self.assertFalse(s[-1]["open_start"])
+        self.assertTrue(nfc(text_of(s[-1], pages)).startswith(nfc("• وَحَدَّثَنَا يَحْيَى")))
+        self.assertNotIn("•", text_of(s[-2], pages))
+
+    def test_a_listed_chain_after_a_tahwil_stays_in_its_narration(self):  # pages 8-9
+        pages = [page(8, 711), page(9, 711)]
+        s = segments(pages)
+        self.assertEqual([x["kind"] for x in s], ["unnumbered"] * 2)
+        self.assertTrue(nfc(text_of(s[1], pages)).startswith(nfc("(*) حَدَّثَنَا أَبُو بَكْرِ")))
+        self.assertIn(nfc("• وَحَدَّثَنَا أَبُو بَكْرِ"), nfc(text_of(s[1], pages)))
+
     def test_a_bare_number_followed_by_a_chain_opens_its_own_narration(self):  # page 625
         pages = [page(625, 711)]
         s = segments(pages)

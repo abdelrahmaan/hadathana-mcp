@@ -29,10 +29,11 @@ OPENINGS = [
     ("unnumbered", re.compile(r"^و?(حدثنا|حدثني|أخبرنا|أخبرني)(ه|ها)?\b")),
 ]
 CHAINS = ("numbered", "unnumbered")
+LIST_MARKS = re.compile(r"^(?:\s|•|\(\*\))+")  # Muslim's introduction lists its narrations this way
 
 
 def _opening(text: str):
-    start = strip_marks(text)[0].strip()
+    start = LIST_MARKS.sub("", strip_marks(text)[0]).strip()
     return next((kind for kind, pattern in OPENINGS if pattern.match(start)), None)
 
 

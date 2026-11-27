@@ -12,15 +12,30 @@ Measured on 2026-11-27 from the saved pages (all 9,037), offline.
 
 | What | Count |
 |---|---|
-| Segments / relations / reports | 9,032 / 23 / 7,635 |
+| Segments / relations / reports | 9,108 / 23 / 7,712 |
+| Reports flagged `introduction` | 87 |
 | Distinct numbers, 1 to 3033 | 3,030 |
-| Narrator mentions | 46,817 |
-| In the isnad / matn / zone unknown | 36,064 / 1,240 / 9,513 |
-| Mentions on a placeholder id (`rawi_id` null) | 62 |
+| Narrator links on the pages / inside a report's text | 48,270 / 48,269 |
+| Narrator entries (one per id per report) | 46,919 |
+| In the isnad / matn / zone unknown | 36,183 / 1,207 / 9,529 |
+| Entries on a placeholder id (`rawi_id` null) | 63 |
+| Narrator profiles saved and parsed, none failing | 2,001 |
 | Check problems | 55 |
+
+Every report lists exactly the ids linked in its text, and every `rawi_id` has a profile. The one
+link outside a report is Muslim's own name in the line opening the first kitab (page 79).
 
 Numbers 2633, 2822 and 2874 were not found in the text or footnotes of any saved page.
 No line that opens like a number mark is left unread, except the chapter title on page 79.
+
+## Narrations missed in the introduction
+
+Found after the narrator download ended: 97 links were in no report. In the introduction the site
+opens a narration with `•` or `(*)`, so the chain word behind the mark was not seen. 77 narrations
+were glued to the numbered report before them or left as chapter text. The marks are ignored now:
+77 reports were added, 2 changed, none outside the introduction. They carry no number. The check
+passed both before and after: it proves every character sits in one segment, not that every
+narrator reaches a report.
 
 ## The 55 check problems
 
