@@ -1,7 +1,10 @@
-# shamela-fetch
+# pipeline: Shamela pages to hadith records
 
-Turns the pages of a hadith book on shamela.ws into records with numbers, text and narrator ids.
+Run from this folder. Turns the pages of a hadith book on shamela.ws into records with numbers, text and narrator ids.
 Terms are in `GLOSSARY.md`; the design and decisions are in `docs/`.
+`data/` (bronze, silver, gold) stays out of git: the pulled pages are not published without
+the Shamela project's agreement. Python 3.9 standard library only; the MCP server's CI does not
+run these tests.
 
 ```bash
 python3 fetch.py 711 --pages-file tests/gold/pages-711.txt --narrators   # a sample
