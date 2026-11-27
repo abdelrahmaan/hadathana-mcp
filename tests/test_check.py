@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+import check
 from build import relations, segments
 from check import check_links, check_numbers, check_page
 from helpers import OVERRIDES, fake_page, html, page
@@ -30,6 +31,18 @@ class CheckPageTest(unittest.TestCase):
 
     def test_uncovered_text_is_reported(self):
         self.assertIn("uncovered", " ".join(check_page(html(516), page(516), segments([page(516)])[:-1])))
+
+    def test_unknown_link_form_is_reported(self):  # #173 is only in the footnote, linked this way
+        problems = " ".join(check_page(html(311), page(311), segments([page(311)])))
+        self.assertIn("unknown link inr://man-", problems)
+
+    def test_unknown_tag_is_reported(self):
+        changed = html(516).replace('<span class="c2">', "<li>x</li><span class=\"c2\">", 1)
+        self.assertIn("unknown tag li", " ".join(check_page(changed, page(516), segments([page(516)]))))
+
+    def test_unknown_class_is_reported(self):
+        changed = html(516).replace('<span class="c2">', '<span class="c9">', 1)
+        self.assertIn("unknown class span c9", " ".join(check_page(changed, page(516), segments([page(516)]))))
 
     def test_special_number_must_match(self):
         p = page(516)
@@ -117,6 +130,69 @@ class CheckLinksTest(unittest.TestCase):
         first, second = fake_page("⦗٥⦘", page_id=1), fake_page("⦗٤⦘", page_id=2)
         first["page_marks"], second["page_marks"] = [{"number": 5}], [{"number": 4}]
         self.assertIn("page mark", " ".join(check_links([first, second], [], [])))
+
+
+class CheckReachTest(unittest.TestCase):
+    def test_a_chain_in_chapter_text_is_reported(self):  # page 387: a second route of #221, unnumbered
+        problems = check.check_reach([page(387)], segments([page(387)]))
+        self.assertEqual(len(problems), 4)
+        self.assertIn("narrator 1758 is in chapter_text", problems[0])
+
+    def test_links_in_reports_pass(self):
+        self.assertEqual(check.check_reach([page(516)], segments([page(516)])), [])
+
+
+class CheckPagesTest(unittest.TestCase):
+    def test_a_missing_page_is_reported(self):  # build.py and check_numbers start afresh at a gap
+        pages = [fake_page("x", page_id=i) for i in (1, 2, 4)]
+        self.assertEqual(check.check_pages(pages), ["page 3 missing"])
+
+    def test_a_next_page_that_is_not_the_following_id_is_reported(self):
+        first, second = fake_page("x", page_id=1), fake_page("x", page_id=2)
+        first["next_page_id"] = 5
+        self.assertIn("next page 5", " ".join(check.check_pages([first, second])))
+
+    def test_consecutive_pages_pass(self):
+        first, second = fake_page("x", page_id=1), fake_page("x", page_id=2)
+        first["next_page_id"] = 2
+        self.assertEqual(check.check_pages([first, second]), [])
+
+
+class CheckSpecialTest(unittest.TestCase):
+    def pages(self, special):
+        first = fake_page("١٧٢ - حَدَّثَنَا.", page_id=310)
+        second = fake_page(". . . .", page_id=311)  # #173 is only in this page's footnote
+        first["special_number"], second["special_number"] = 172, special
+        return [first, second]
+
+    def test_a_hadith_with_no_printed_number_is_reported(self):
+        pages = self.pages(173)
+        self.assertEqual(check.check_special(pages, segments(pages)),
+                         ["page 311: the special-number field says 173, but no number is printed and the last was 172"])
+
+    def test_a_page_that_goes_on_with_an_earlier_hadith_passes(self):
+        for special in (172, 171):  # the field names the hadith whose text runs on, not the last one
+            pages = self.pages(special)
+            self.assertEqual(check.check_special(pages, segments(pages)), [])
+
+    def test_the_page_after_a_missing_hadith_is_not_reported_again(self):  # pages 1678 and 1679 say 1030
+        pages = self.pages(173) + [fake_page("بَابٌ", page_id=312)]
+        pages[2]["special_number"] = 173
+        self.assertEqual(len(check.check_special(pages, segments(pages))), 1)
+
+
+class CheckOverridesTest(unittest.TestCase):
+    def test_overrides_that_find_their_place_pass(self):
+        pages = [page(4511), page(6042)]
+        self.assertEqual(check.check_overrides(pages, segments(pages), OVERRIDES), [])
+
+    def test_a_narrator_override_whose_link_is_gone_is_reported(self):
+        stale = [{**OVERRIDES[2], "shamela_id": "999999"}]
+        self.assertIn("999999", " ".join(check.check_overrides([page(4511)], segments([page(4511)]), stale)))
+
+    def test_a_number_override_whose_marker_is_gone_is_reported(self):
+        stale = [{**OVERRIDES[0], "marker_index": 9}]
+        self.assertIn("6042", " ".join(check.check_overrides([page(6042)], segments([page(6042)]), stale)))
 
 
 if __name__ == "__main__":

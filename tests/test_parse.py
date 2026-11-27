@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import gzip
+import shutil
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from helpers import html, narrator_html, nfc, page
+import parse
+from helpers import FIXTURES, html, narrator_html, nfc, page
 from parse import parse_narrator, parse_page
 
 
@@ -72,6 +79,24 @@ class ParseNarratorTest(unittest.TestCase):
     def test_empty_profile(self):
         with self.assertRaisesRegex(ValueError, "narrator 7"):
             parse_narrator("<html><h1>x</h1></html>", "7")
+
+
+class ParseMainTest(unittest.TestCase):
+    def test_an_unreadable_profile_stops_and_keeps_the_last_narrators(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            (data / "bronze/1681/pages").mkdir(parents=True)
+            shutil.copy(FIXTURES / "1681-516.html.gz", data / "bronze/1681/pages/516.html.gz")
+            (data / "bronze/narrators").mkdir()
+            (data / "bronze/narrators/7.html.gz").write_bytes(gzip.compress("<html><h1>x</h1></html>".encode()))
+            kept = data / "silver/narrators.jsonl"
+            kept.parent.mkdir()
+            kept.write_text('{"id": "7"}\n', encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["parse.py", "1681", "--data", folder]):
+                with self.assertRaises(SystemExit) as stop:
+                    parse.main()
+            self.assertEqual(stop.exception.code, 1)
+            self.assertEqual(kept.read_text(encoding="utf-8"), '{"id": "7"}\n')
 
 
 if __name__ == "__main__":

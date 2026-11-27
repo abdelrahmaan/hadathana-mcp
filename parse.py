@@ -11,6 +11,7 @@ import argparse
 import gzip
 import json
 import re
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -284,10 +285,13 @@ def main() -> None:
             narrators.append(parse_narrator(text, narrator_id))
         except ValueError as error:
             unread.append(str(error))
+    if unread:  # the profile page changed shape: keep the last narrators rather than lose them
+        for line in unread:
+            print(line)
+        print(f"{len(pages)} pages written; {len(unread)} narrator profiles unreadable, narrators.jsonl left as it was")
+        sys.exit(1)
     write_jsonl(args.data / "silver" / "narrators.jsonl", narrators)
     print(f"{len(pages)} pages and {len(narrators)} narrators written to {args.data / 'silver'}")
-    for line in unread:
-        print(line)
 
 
 if __name__ == "__main__":
