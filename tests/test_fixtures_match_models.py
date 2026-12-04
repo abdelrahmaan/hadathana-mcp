@@ -30,10 +30,10 @@ CASES = [
         "v3_hadiths_search.json",
         HadithSearchResult,
         {"results": "items"},
-        {"offset", "next_offset", "page_url"},
+        {"offset", "next_offset", "page_url", "citation", "matn_truncated"},
     ),
-    ("v3_hadith_4.json", HadithNumberEntries, {}, {"page_url", "summary"}),
-    ("v3_hadith_221.json", HadithNumberEntries, {}, {"page_url", "summary"}),
+    ("v3_hadith_4.json", HadithNumberEntries, {}, {"page_url", "summary", "citation"}),
+    ("v3_hadith_221.json", HadithNumberEntries, {}, {"page_url", "summary", "citation"}),
     (
         "v3_narrators_search.json",
         NarratorSearchResult,

@@ -6,6 +6,8 @@ name the API sends. Fields the server derives from a response are marked as such
 their description. Terms follow GLOSSARY.md.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .links import hadith_page_url, narrator_page_url
@@ -84,8 +86,39 @@ class Chain(V3Model):
         return self
 
 
+# A search result's matn is cut here: 705 of the 7,076 entries are longer (dev API,
+# 2026-12-05; median 245 characters, p95 1,069, longest 13,459). get_hadith keeps it whole.
+SEARCH_MATN_LIMIT = 800
+ELLIPSIS = "…"
+
+CITATION_DESCRIPTION = (
+    "A ready reference in words: «صحيح البخاري، <book>، <chapter>، رقم (<numbers>)», "
+    "built only from this entry's own book, chapter (left out when empty) and hadith "
+    "numbers, in Western digits like hadith_numbers, several numbers as «رقم (3، 4)». "
+    "Cite it with page_url."
+)
+
+
+def hadith_citation(book: str, chapter: str, numbers: list[int]) -> str:
+    """«صحيح البخاري، كتاب الصوم، باب وجوب صوم رمضان، رقم (1891)».
+
+    Only what the entry holds: no edition, volume or page. The editors' brackets
+    around some book names («[ كتاب الجنائز]») are dropped. Every number is listed,
+    not a range: all 7,076 entries hold consecutive numbers, 9 at most, and each is
+    a hadith a reader can look up on its own.
+    """
+    parts = ["صحيح البخاري"]
+    for name in (book.strip().strip("[]"), chapter):
+        name = " ".join(name.split())
+        if name:
+            parts.append(name)
+    if numbers:
+        parts.append(f"رقم ({'، '.join(str(number) for number in numbers)})")
+    return "، ".join(parts)
+
+
 class EntrySummary(V3Model):
-    """One entry found by a search: its matn in full, without its chains."""
+    """One entry found by a search, without its chains; a long matn is cut."""
 
     page_url: str = Field(
         default="",
@@ -100,12 +133,30 @@ class EntrySummary(V3Model):
     topics: list[str] = Field(
         default_factory=list, description="Pass one to search_hadiths(topic=...)."
     )
-    matn: str = Field(description="The matn in full.")
+    matn: str = Field(
+        description=(
+            f"The matn; when matn_truncated is true, only its first {SEARCH_MATN_LIMIT} "
+            "characters and «…»: call get_hadith for the whole text."
+        )
+    )
+    matn_truncated: bool = Field(
+        default=False,
+        description=(
+            f"True when matn is cut at {SEARCH_MATN_LIMIT} characters; get_hadith has "
+            "the whole matn."
+        ),
+    )
+    citation: str = Field(default="", description=CITATION_DESCRIPTION)
 
     @model_validator(mode="after")
-    def _fill_page_url(self) -> "EntrySummary":
+    def _fill_derived(self) -> "EntrySummary":
         if not self.page_url and self.hadith_numbers:
             self.page_url = hadith_page_url(self.hadith_numbers[0])
+        if not self.citation:
+            self.citation = hadith_citation(self.book, self.chapter, self.hadith_numbers)
+        if len(self.matn) > SEARCH_MATN_LIMIT:
+            self.matn = self.matn[:SEARCH_MATN_LIMIT] + ELLIPSIS
+            self.matn_truncated = True
         return self
 
 
@@ -148,11 +199,14 @@ class Entry(V3Model):
     matn: str
     tawabi: str | None = None
     chains: list[Chain]
+    citation: str = Field(default="", description=CITATION_DESCRIPTION)
 
     @model_validator(mode="after")
-    def _fill_page_url(self) -> "Entry":
+    def _fill_derived(self) -> "Entry":
         if not self.page_url and self.hadith_numbers:
             self.page_url = hadith_page_url(self.hadith_numbers[0])
+        if not self.citation:
+            self.citation = hadith_citation(self.book, self.chapter, self.hadith_numbers)
         return self
 
 
@@ -161,6 +215,46 @@ class HadithNumberEntries(V3Model):
 
     hadith_number: int
     entries: list[Entry]
+
+
+# --- quotes ----------------------------------------------------------------
+
+
+class QuoteMatch(BaseModel):
+    """One place a quote occurs: built by the server, not read from the API."""
+
+    hadith_numbers: list[int] = Field(description="The numbers of the entry it is in.")
+    where: Literal["matn", "sanad"]
+    text: str = Field(
+        description="The matched words exactly as the entry writes them, with diacritics."
+    )
+    before: str = Field(
+        description="Up to 80 characters before the match; … where more text precedes."
+    )
+    after: str = Field(
+        description="Up to 80 characters after the match; … where more text follows."
+    )
+    continues: bool = Field(
+        description=(
+            "True when the sentence goes on after the quote (no full stop, ?, ! or "
+            "closing » follows it): the quote is not the whole sentence."
+        )
+    )
+    page_url: str = Field(description="The entry's page on Hadathana, to cite.")
+    citation: str = Field(description=CITATION_DESCRIPTION)
+
+
+class QuoteCheck(BaseModel):
+    found: bool = Field(
+        description=(
+            "True when the quote occurs letter for letter in a sanad or matn checked."
+        )
+    )
+    matches: list[QuoteMatch] = Field(description="Where it occurs; at most 3.")
+    checked_hadiths: list[int] = Field(
+        description="The hadith numbers whose entries were read in full and compared."
+    )
+    note: str = Field(description="What the result means and what to do next.")
 
 
 # --- narrators -------------------------------------------------------------
