@@ -8,7 +8,7 @@ from conftest import answer
 from mcp import Client
 from starlette.testclient import TestClient
 
-from hadathna_mcp import serving
+from hadathna_mcp import server, serving
 from hadathna_mcp.api import package_version
 from hadathna_mcp.server import create_server, run_options
 
@@ -32,9 +32,7 @@ def no_settings(monkeypatch):
 def http_app():
     """The app `hadathna-mcp --http` serves, minus the uvicorn server around it."""
     _, options = run_options(["--http"])
-    return create_server().streamable_http_app(
-        **{name: value for name, value in options.items() if name not in ("host", "port")}
-    )
+    return server.http_app(create_server(), options)
 
 
 # --- the address and the limits, from the environment -----------------------
@@ -174,3 +172,30 @@ async def test_a_call_that_waits_too_long_for_a_slot_fails_as_busy(monkeypatch):
         assert (await second.call_tool("list_topics")).is_error is False, (
             "the slot the first call held is free again"
         )
+
+
+# --- GET /mcp ---------------------------------------------------------------
+
+
+def test_get_on_the_endpoint_is_refused_instead_of_held_open():
+    """An idle GET would hold a slot of Traefik's in-flight cap until it timed out."""
+    with TestClient(http_app(), base_url="http://127.0.0.1:8765") as client:
+        refused = client.get("/mcp", headers={"Accept": "text/event-stream"})
+        initialized = client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "0"},
+                },
+            },
+            headers={"Accept": "application/json, text/event-stream"},
+        )
+
+    assert refused.status_code == 405
+    assert refused.headers["allow"] == "POST"
+    assert initialized.status_code == 200

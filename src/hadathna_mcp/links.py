@@ -20,5 +20,9 @@ def hadith_page_url(number: int) -> str:
 
 
 def narrator_page_url(narrator_id: int) -> str:
-    """The reader's page for a narrator."""
-    return f"{site_url()}/narrator/{narrator_id}"
+    """The reader's page for a narrator.
+
+    The query form opens on every site release: the public site serves only it, and
+    the newer one answers it with a redirect to /narrator/{id}.
+    """
+    return f"{site_url()}/narrator?nid={narrator_id}"

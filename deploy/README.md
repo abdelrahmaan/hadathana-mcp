@@ -98,9 +98,9 @@ why (usually the API URL or an unreachable Traefik network).
 | `HADATHNA_API_URL` | The Hadathna API the tools read |
 | `HADATHNA_SITE_URL` | Site used for `page_url` in results |
 
-A request that carries an `Origin` header is refused too, because no origin is listed.
-The assistants call server-side, so they send none; a browser page calling the endpoint
-directly would be turned away.
+So no Host or Origin check runs in the container: Traefik routes only `MCP_HOST` to it.
+A browser page could call the endpoint too; it serves only public, read-only data, and
+the per-IP rate limit applies to it as to anyone.
 
 Inside the container the server listens on `0.0.0.0:8765` (`HADATHNA_HTTP_HOST` in the
 compose file) with 16 tool calls at once by default (`HADATHNA_MAX_CONCURRENT`); a call
@@ -108,7 +108,8 @@ that waits more than 10 seconds for one of those slots is told to retry.
 
 The HTTP transport is stateless and answers with JSON, not an SSE stream: nothing is
 kept between requests, so a restart or a second replica costs a client nothing, and no
-proxy has to hold a stream open.
+proxy has to hold a stream open. `GET /mcp` answers 405 (the protocol's way to say the
+server opens no stream), so an idle GET cannot hold one of the 32 in-flight slots.
 
 ## The two limits at Traefik
 
@@ -118,8 +119,8 @@ Both are labels on the service in `deploy/docker-compose.yml`, per environment:
   generous: claude.ai and ChatGPT call from their own servers, so one IP is many
   people. A tighter limit would cut off every user of one assistant at once.
 - **In-flight requests** — 32 at a time for the whole router. `sourceCriterion`
-  is `requestHost`, and the router matches one host, so this is global, not per
-  client. It bounds how many requests can be open on the endpoint at once; of
+  is the `X-Mcp-Bucket` header, which a middleware just before it sets to one
+  constant, so this is global, not per client. It bounds how many requests can be open on the endpoint at once; of
   those, the server then runs at most 16 tool calls.
 
 ## Updating

@@ -23,7 +23,7 @@ def search_entries() -> list[dict]:
 def narrator_entries() -> list[dict]:
     """The fixture's narrator items as the tool returns them: each with page_url."""
     return [
-        {**item, "page_url": f"{SITE}/narrator/{item['narrator_id']}"}
+        {**item, "page_url": f"{SITE}/narrator?nid={item['narrator_id']}"}
         for item in RESPONSES["/api/v3/narrators"]["items"]
     ]
 
@@ -292,7 +292,7 @@ async def test_search_narrators_searches_by_name(connect, requests):
     data = result.structured_content
     assert data["total"] == 3
     assert data["results"] == narrator_entries()
-    assert data["results"][0]["page_url"] == f"{SITE}/narrator/55"
+    assert data["results"][0]["page_url"] == f"{SITE}/narrator?nid=55"
 
 
 async def test_search_narrators_next_offset_on_the_first_page(connect):
@@ -332,14 +332,14 @@ async def test_get_narrator_is_one_request_with_the_whole_profile(connect, reque
     recorded = RESPONSES["/api/v3/narrators/55"]
     assert profile == {
         **recorded,
-        "page_url": f"{SITE}/narrator/55",
+        "page_url": f"{SITE}/narrator?nid=55",
         "students": [
-            {**student, "page_url": f"{SITE}/narrator/{student['narrator_id']}"}
+            {**student, "page_url": f"{SITE}/narrator?nid={student['narrator_id']}"}
             for student in recorded["students"]
         ],
     }
     assert profile["teachers"] == [], "a narrator with no known teachers still returns"
-    assert profile["students"][0]["page_url"] == f"{SITE}/narrator/537"
+    assert profile["students"][0]["page_url"] == f"{SITE}/narrator?nid=537"
 
 
 async def test_get_narrator_says_which_id_is_missing(connect):
@@ -376,7 +376,9 @@ async def test_an_unreachable_api_is_a_tool_error_that_says_so(connect):
         result = await client.call_tool("search_hadiths", {"query": "x"})
 
     assert result.is_error is True
-    assert "not reachable" in result.content[0].text
+    text = result.content[0].text
+    assert "unavailable" in text
+    assert "api.test" not in text, "the API's address stays in the server's log"
 
 
 async def test_a_422_detail_names_the_field_and_its_reason(connect):
@@ -409,7 +411,7 @@ async def test_get_narrator_biography_returns_every_source(connect, requests):
     recorded = RESPONSES["/api/v3/narrators/55/biography"]
     assert result.structured_content == {
         **{key: value for key, value in recorded.items() if key != "url"},
-        "page_url": f"{SITE}/narrator/55",
+        "page_url": f"{SITE}/narrator?nid=55",
         "sources": [
             {**source, "length": len(source["text"]), "truncated": False}
             for source in recorded["sources"]
@@ -535,10 +537,11 @@ async def test_every_tool_reads_v3_only(connect, requests):
         ("list_topics", {}),
     ],
 )
-async def test_a_list_route_that_is_missing_says_to_check_the_api_url(connect, tool, arguments):
+async def test_a_list_route_that_is_missing_is_unavailable_to_the_model(connect, tool, arguments):
     """An API with no /api/v3 (prod before v3, or a wrong host) answers 404 for a list.
 
-    Before, the tool indexed None and the model read a Python TypeError.
+    Before, the tool indexed None and the model read a Python TypeError. The operator's
+    fix (HADATHNA_API_URL) goes to the server's log, not to the model.
     """
 
     def no_v3(request: httpx.Request) -> httpx.Response:
@@ -550,8 +553,9 @@ async def test_a_list_route_that_is_missing_says_to_check_the_api_url(connect, t
     assert result.is_error is True
     text = result.content[0].text
     assert "NoneType" not in text
-    assert "HADATHNA_API_URL" in text
-    assert "/api/v3" in text
+    assert "unavailable" in text
+    assert "HADATHNA_API_URL" not in text
+    assert "api.test" not in text
 
 
 # --- the source site --------------------------------------------------------
@@ -613,3 +617,99 @@ async def test_a_phrase_search_with_no_match_points_to_the_meaning_search(connec
         tools = {t.name: t for t in (await client.list_tools()).tools}
 
     assert "search_hadiths_by_meaning" in tools["search_hadiths"].description
+
+
+# --- arguments the tools refuse --------------------------------------------
+
+
+@pytest.mark.parametrize("number", [0, 7564, 99999])
+async def test_a_number_out_of_range_is_explained_in_plain_words(connect, requests, number):
+    async with connect() as client:
+        result = await client.call_tool("get_hadith", {"number": number})
+
+    assert result.is_error is True
+    text = result.content[0].text
+    assert "pydantic" not in text
+    assert "validation error for" not in text
+    assert "number" in text
+    assert "1–7563" in text and "search_hadiths" in text
+    assert requests == [], "a refused argument never reaches the API"
+
+
+@pytest.mark.parametrize(
+    "arguments", [{}, {"query": ""}, {"query": "   "}, {"query": ".*"}, {"topic": " "}]
+)
+async def test_a_search_that_filters_nothing_is_refused(connect, requests, arguments):
+    """The API would answer the whole collection, which a model can read as a match."""
+    async with connect() as client:
+        result = await client.call_tool("search_hadiths", arguments)
+
+    assert result.is_error is True
+    assert "at least one of query, narrator_id, book or topic" in result.content[0].text
+    assert requests == []
+
+
+async def test_punctuation_alone_is_dropped_when_another_filter_is_given(connect, requests):
+    async with connect() as client:
+        result = await client.call_tool("search_hadiths", {"query": "…", "narrator_id": 537})
+
+    assert result.is_error is False
+    assert "query" not in requests[0].url.params
+    assert requests[0].url.params["narrator_id"] == "537"
+
+
+async def test_a_query_longer_than_the_api_takes_is_refused_by_the_schema(connect, requests):
+    async with connect() as client:
+        result = await client.call_tool("search_hadiths", {"query": "ا" * 201})
+
+    assert result.is_error is True
+    assert "200" in result.content[0].text
+    assert requests == []
+
+
+async def test_a_narrator_name_without_letters_is_refused(connect, requests):
+    async with connect() as client:
+        result = await client.call_tool("search_narrators", {"name": "  "})
+
+    assert result.is_error is True
+    assert "name needs letters" in result.content[0].text
+    assert requests == []
+
+
+async def test_a_biography_with_no_sources_says_so(connect):
+    def empty(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"narrator_id": 9, "url": "https://example.test/9", "sources": []}
+        )
+
+    async with connect(empty) as client:
+        result = await client.call_tool("get_narrator_biography", {"narrator_id": 9})
+
+    assert result.is_error is True
+    assert "get_narrator(narrator_id=9)" in result.content[0].text
+
+
+async def test_transmission_words_lose_their_tatweel(connect):
+    async with connect() as client:
+        result = await client.call_tool("get_hadith", {"number": 221})
+
+    links = [
+        link
+        for entry in result.structured_content["entries"]
+        for chain in entry["chains"]
+        for link in chain["links"]
+    ]
+    assert all("\u0640" not in (link["transmission"] or "") for link in links)
+    assert all("\u0640" not in chain["summary"] for entry in result.structured_content["entries"] for chain in entry["chains"])
+
+
+async def test_every_tool_has_a_title_and_a_dedented_description(connect):
+    async with connect() as client:
+        tools = (await client.list_tools()).tools
+
+    for tool in tools:
+        assert tool.title, tool.name
+        assert tool.annotations.title == tool.title
+        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.idempotent_hint is True
+        assert not any(line.startswith("    ") for line in tool.description.splitlines()), tool.name

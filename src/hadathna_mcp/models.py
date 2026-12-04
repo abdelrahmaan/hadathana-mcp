@@ -6,7 +6,7 @@ name the API sends. Fields the server derives from a response are marked as such
 their description. Terms follow GLOSSARY.md.
 """
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .links import hadith_page_url, narrator_page_url
 
@@ -39,6 +39,12 @@ class ChainLink(V3Model):
         default=None,
         description="True when the wording says the narrator heard it directly.",
     )
+
+    @field_validator("transmission")
+    @classmethod
+    def _without_tatweel(cls, word: str | None) -> str | None:
+        """«حـدثنا» as «حدثنا»: the source stretches some words with a tatweel."""
+        return word.replace("\u0640", "") if word else word
 
 
 def chain_summary(links: list[ChainLink]) -> str:

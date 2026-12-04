@@ -83,7 +83,7 @@ def hadith_page(number: int) -> str:
 
 def narrator_page(narrator_id: int) -> str:
     """The Hadathana page a reader opens for a narrator: the server's page_url."""
-    return f"{SITE_URL}/narrator/{narrator_id}"
+    return f"{SITE_URL}/narrator?nid={narrator_id}"
 
 
 TOOL_NAMES = {
@@ -199,12 +199,16 @@ def urls_in(text: str | None) -> set[str]:
 
 
 def normalize_url(url: str) -> str:
-    """The URL's host and path: scheme, ``www.`` and a trailing slash ignored."""
+    """The URL's host, path and query: scheme, ``www.`` and a trailing slash ignored.
+
+    The query stays: a narrator's page is ``/narrator?nid=<id>``.
+    """
     parts = urllib.parse.urlsplit(url.strip())
     host = parts.netloc.lower()
     if host.startswith("www."):
         host = host[4:]
-    return f"{host}{parts.path}".rstrip("/")
+    path = f"{host}{parts.path}".rstrip("/")
+    return f"{path}?{parts.query}" if parts.query else path
 
 
 def terms_in(text: str | None, terms: Iterable[str]) -> bool:

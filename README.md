@@ -22,8 +22,11 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 
 All tools are read-only. Inputs are Arabic; diacritics and hamza forms do not matter.
 
-`page_url` is the reader's page on Hadathana (`https://www.hadathana.app/hadith/…` or
-`/narrator/…`), the link to cite. The source site's page is not returned.
+`page_url` is the reader's page on Hadathana (`https://www.hadathana.app/hadith/<number>` or
+`/narrator?nid=<id>`), the link to cite. The source site's page is not returned.
+
+A refused argument (a number out of range, a search with nothing to filter by) comes
+back as a sentence that says what to try instead, not as a validation dump.
 Each chain's `summary` reads the chain in order, from al-Bukhari's teacher to the
 last link, without adding a name the data does not hold.
 
@@ -73,7 +76,7 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 
 ## Remote
 
-`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same six tools, no
+`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same seven tools, no
 sign-in and no key. It is public and read-only, rate limited per client, and the
 container holds no secret — it reaches only the public API.
 
@@ -106,12 +109,6 @@ codex mcp add hadathna --url https://mcp.hadathana.app/mcp
 URL `https://mcp.hadathana.app/mcp` and **No authentication**.
 
 The same server runs on your machine over stdio, as installed above.
-
-## What it sends
-
-Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` and
-`X-MCP-Tool: <tool name>`, so the API can count calls per tool and version. Nothing
-else is sent: not your question, not the model's text, no identifier.
 
 ## What it sends
 

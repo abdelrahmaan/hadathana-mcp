@@ -1,5 +1,6 @@
 """The one place the server talks to the Hadathna REST API."""
 
+import logging
 import os
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
@@ -9,6 +10,12 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 DEFAULT_API_URL = "https://api.hadathana.app"  # the public API; dev sets HADATHNA_API_URL
 TIMEOUT_SECONDS = 10.0
+UNAVAILABLE = (
+    "خدمة حدّثنا غير متاحة الآن؛ أعد المحاولة بعد قليل. "
+    "The Hadathna service is unavailable right now; try again in a moment."
+)
+
+logger = logging.getLogger("hadathna_mcp")
 
 
 def package_version() -> str:
@@ -45,12 +52,16 @@ class HadathnaAPI:
         try:
             response = await self._http.get(path, params=sent, headers=headers)
         except httpx.TransportError as error:
-            raise ToolError(
-                f"The Hadathna API is not reachable at {self._http.base_url} "
-                f"({type(error).__name__}). Try again later."
-            ) from error
+            # The address and the error stay in the server's log; the model reads why not.
+            logger.warning(
+                "api unreachable: %s %s (%s)", self._http.base_url, path, type(error).__name__
+            )
+            raise ToolError(UNAVAILABLE) from error
         if response.status_code == 404:
             return None
+        if response.status_code >= 500:
+            logger.warning("api answered %s for %s", response.status_code, path)
+            raise ToolError(UNAVAILABLE)
         if response.is_error:
             raise ToolError(
                 f"The Hadathna API answered {response.status_code} for {path}"
@@ -62,10 +73,12 @@ class HadathnaAPI:
         """GET a list route, which always exists: a 404 means the API is the wrong one."""
         page = await self.get(path, tool=tool, **params)
         if page is None:
-            raise ToolError(
-                f"The API at {self._http.base_url} has no {path} (404). "
-                "HADATHNA_API_URL must point at a Hadathna API that serves /api/v3."
+            logger.error(
+                "the API at %s has no %s: HADATHNA_API_URL must serve /api/v3",
+                self._http.base_url,
+                path,
             )
+            raise ToolError(UNAVAILABLE)
         return page
 
 
