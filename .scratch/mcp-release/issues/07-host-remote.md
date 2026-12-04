@@ -24,3 +24,11 @@ DNS record added by the agent on AK's request (rec_fc114eefeff50c0732af2f18); Tr
 container restart. https://mcp-dev.hadathana.app/mcp answers tools/list (7 tools). Claude Code (Haiku) connected by
 URL alone (`type: http`) and answered «فضل الصدقة» with hadith 1420, its chain summary and page link, $0.0086;
 the meaning tool reported bm25 mode. Left: claude.ai by URL (AK's account), then prod.
+
+## Progress (2026-12-05)
+
+Prod's block is on the backend branch `feat/mcp-prod-network` (2e48231, from dev): `hadathana-mcp-prod-internal`
+10.77.2.0/24 (checked free on the VPS), alias `hadathana-api-prod-internal`, `RATE_LIMIT_TRUSTED_CIDRS=10.77.2.0/24`;
+`MCP_EMBEDS_ENABLED` left off in prod (AK's spend). Prod API today (main e4ddcce) has no `/hadiths/by-meaning`; it
+comes with the dev release. `mcp.hadathana.app` has no DNS record yet (answers from Vercel). Left, in order: the
+backend release (dev → main), PR #2 into main, the A record, then `docker compose -p hadathna-mcp-prod … up -d`.

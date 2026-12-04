@@ -25,3 +25,17 @@ For the release (v0.2.0, the first public one; nobody has installed 0.1.0, it is
    the MCP» ticket.
 6. Compatibility rule from v0.2.0: additive only (no renames, no removed fields, no new required inputs). Before it,
    get_hadith drops `text`, which repeats sanad + matn.
+
+## Amendment (2026-12-05, AK)
+
+- Point 3 changed: the source `url` (bukhari-pedia.net) is left out of every tool result; only `page_url` reaches the
+  model, and the instructions no longer mention the source url (hadathna-mcp 49b7e7e). AK asked for it. 0.2.0 was not
+  published, so rule 6 (additive only) still starts at the first published version. A client that cached the old
+  output schema (the claude.ai connector on mcp-dev) fails `get_hadith` with «must have required property 'url'» until
+  it reconnects: the reason rule 6 exists.
+- Narrator `page_url` stays `/narrator/{id}` (5398be0), dev's canonical URL: the endpoint goes public with the release
+  that ships dev's site. The public site today serves only `/narrator?nid={id}`.
+- Launch fixes from the 2026-12-05 audit (031efc8): a refused argument reads as a sentence with the next step; a
+  search with nothing to filter by is refused (it returned all 7,076 entries); query capped at the API's 200; the API's
+  internal address stays in the log; `GET /mcp` answers 405; Arabic tool titles and idempotent hints; no tatweel in
+  transmission words; an empty biography says so. The /mcp page sample follows (frontend `fix/mcp-sample-output`).
