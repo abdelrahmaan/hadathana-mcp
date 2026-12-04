@@ -23,7 +23,7 @@ def search_entries() -> list[dict]:
 def narrator_entries() -> list[dict]:
     """The fixture's narrator items as the tool returns them: each with page_url."""
     return [
-        {**item, "page_url": f"{SITE}/narrator?nid={item['narrator_id']}"}
+        {**item, "page_url": f"{SITE}/narrator/{item['narrator_id']}"}
         for item in RESPONSES["/api/v3/narrators"]["items"]
     ]
 
@@ -292,7 +292,7 @@ async def test_search_narrators_searches_by_name(connect, requests):
     data = result.structured_content
     assert data["total"] == 3
     assert data["results"] == narrator_entries()
-    assert data["results"][0]["page_url"] == f"{SITE}/narrator?nid=55"
+    assert data["results"][0]["page_url"] == f"{SITE}/narrator/55"
 
 
 async def test_search_narrators_next_offset_on_the_first_page(connect):
@@ -332,14 +332,14 @@ async def test_get_narrator_is_one_request_with_the_whole_profile(connect, reque
     recorded = RESPONSES["/api/v3/narrators/55"]
     assert profile == {
         **recorded,
-        "page_url": f"{SITE}/narrator?nid=55",
+        "page_url": f"{SITE}/narrator/55",
         "students": [
-            {**student, "page_url": f"{SITE}/narrator?nid={student['narrator_id']}"}
+            {**student, "page_url": f"{SITE}/narrator/{student['narrator_id']}"}
             for student in recorded["students"]
         ],
     }
     assert profile["teachers"] == [], "a narrator with no known teachers still returns"
-    assert profile["students"][0]["page_url"] == f"{SITE}/narrator?nid=537"
+    assert profile["students"][0]["page_url"] == f"{SITE}/narrator/537"
 
 
 async def test_get_narrator_says_which_id_is_missing(connect):
@@ -411,7 +411,7 @@ async def test_get_narrator_biography_returns_every_source(connect, requests):
     recorded = RESPONSES["/api/v3/narrators/55/biography"]
     assert result.structured_content == {
         **{key: value for key, value in recorded.items() if key != "url"},
-        "page_url": f"{SITE}/narrator?nid=55",
+        "page_url": f"{SITE}/narrator/55",
         "sources": [
             {**source, "length": len(source["text"]), "truncated": False}
             for source in recorded["sources"]

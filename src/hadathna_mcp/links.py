@@ -20,9 +20,10 @@ def hadith_page_url(number: int) -> str:
 
 
 def narrator_page_url(narrator_id: int) -> str:
-    """The reader's page for a narrator.
+    """The reader's page for a narrator: /narrator/{id}, the site's one URL for it.
 
-    The query form opens on every site release: the public site serves only it, and
-    the newer one answers it with a redirect to /narrator/{id}.
+    The public site still serves only /narrator?nid={id}; the endpoint goes public
+    with the release that brings /narrator/{id} there (dev has it, and redirects the
+    old form to it).
     """
-    return f"{site_url()}/narrator?nid={narrator_id}"
+    return f"{site_url()}/narrator/{narrator_id}"

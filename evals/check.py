@@ -83,7 +83,7 @@ def hadith_page(number: int) -> str:
 
 def narrator_page(narrator_id: int) -> str:
     """The Hadathana page a reader opens for a narrator: the server's page_url."""
-    return f"{SITE_URL}/narrator?nid={narrator_id}"
+    return f"{SITE_URL}/narrator/{narrator_id}"
 
 
 TOOL_NAMES = {

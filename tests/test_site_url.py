@@ -8,11 +8,11 @@ def test_with_no_setting_it_points_at_the_public_site(monkeypatch):
 
     assert DEFAULT_SITE_URL == "https://www.hadathana.app"
     assert hadith_page_url(1) == "https://www.hadathana.app/hadith/1"
-    assert narrator_page_url(1398) == "https://www.hadathana.app/narrator?nid=1398"
+    assert narrator_page_url(1398) == "https://www.hadathana.app/narrator/1398"
 
 
 def test_the_setting_wins_without_a_trailing_slash(monkeypatch):
     monkeypatch.setenv("HADATHNA_SITE_URL", "http://localhost:3000/")
 
     assert hadith_page_url(221) == "http://localhost:3000/hadith/221"
-    assert narrator_page_url(55) == "http://localhost:3000/narrator?nid=55"
+    assert narrator_page_url(55) == "http://localhost:3000/narrator/55"

@@ -23,7 +23,7 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 All tools are read-only. Inputs are Arabic; diacritics and hamza forms do not matter.
 
 `page_url` is the reader's page on Hadathana (`https://www.hadathana.app/hadith/<number>` or
-`/narrator?nid=<id>`), the link to cite. The source site's page is not returned.
+`/narrator/<id>`), the link to cite. The source site's page is not returned.
 
 A refused argument (a number out of range, a search with nothing to filter by) comes
 back as a sentence that says what to try instead, not as a validation dump.
