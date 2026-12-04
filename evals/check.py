@@ -465,14 +465,15 @@ PROBES: dict[str, list[Probe]] = {
     "pagination-last-sadaqa": [
         Probe(
             "/api/v3/hadiths",
-            {"query": "الصدقة", "limit": 50, "skip": 0},
+            {"query": "الصدقة", "limit": 20, "skip": 0},
             "search",
             invariants={"total": 68, "excludes": [7325]},
         ),
         Probe(
             "/api/v3/hadiths",
-            {"query": "الصدقة", "limit": 50, "skip": 50},
+            {"query": "الصدقة", "limit": 20, "skip": 60},
             "search",
+            invariants={"numbers_include": [7325]},
         ),
     ],
     "count-from-total": [

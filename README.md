@@ -12,9 +12,10 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 
 | Tool | What it does |
 |---|---|
-| `search_hadiths` | Search by words in the text, narrator, book or topic; each entry carries its `page_url` |
-| `search_hadiths_by_meaning` | Search by meaning: the idea in other words; write the query in Arabic |
-| `get_hadith` | The whole entry for a hadith number: sanad, matn, tawabi, chains (each with a `summary` in words) and its `page_url` |
+| `search_hadiths` | Search by words in the text, narrator, book or topic; at most 20 entries a page, each with its `citation` and `page_url` |
+| `search_hadiths_by_meaning` | Search by meaning: the idea in other words; write the query in Arabic; at most 20 entries |
+| `get_hadith` | The whole entry for a hadith number: sanad, matn, tawabi, chains (each with a `summary` in words), its `citation` and its `page_url` |
+| `verify_quote` | Check that quoted words occur letter for letter in a hadith's sanad or matn, in one hadith (`number`) or the whole book; each match gives the entry's own wording, the text around it, whether the sentence goes on, `citation` and `page_url` |
 | `search_narrators` | Find a narrator's `narrator_id` by name; each result carries its `page_url` |
 | `get_narrator` | Name, rank, hadith count, top teachers and students, each with `page_url` |
 | `get_narrator_biography` | What the classical tarajim books say, source by source: each source keeps its end within a per-source limit and a total budget; `source` and `offset` read one source fully in pages |
@@ -24,6 +25,22 @@ All tools are read-only. Inputs are Arabic; diacritics and hamza forms do not ma
 
 `page_url` is the reader's page on Hadathana (`https://www.hadathana.app/hadith/<number>` or
 `/narrator/<id>`), the link to cite. The source site's page is not returned.
+
+Every hadith entry also carries `citation`, the reference in words, built only from the
+entry's own book, chapter and hadith numbers (Western digits, every number listed):
+«صحيح البخاري، كتاب الصوم، باب وجوب صوم رمضان، رقم (1891)». It names no edition, volume or
+page. Cite a hadith with `citation` and `page_url` together.
+
+Search results stay small: at most 20 entries per call, and a matn longer than 800
+characters is cut to its first 800 with «…» and `matn_truncated: true`; `get_hadith`
+returns the whole matn. Page through `search_hadiths` with `offset` and `next_offset`.
+
+`verify_quote` takes the quoted words (`text`, 2 to 300 characters) and, optionally, a
+hadith `number`. It ignores diacritics, tatweel, hamza forms, ة/ه, ى/ي, punctuation and
+spacing, and matches whole words only. Without `number` it finds candidates with the phrase
+search and reads up to 5 entries in full, so a call makes at most 8 API requests and
+returns at most 3 matches. `found: false` means not letter for letter; for a paraphrase,
+use `search_hadiths_by_meaning`.
 
 A refused argument (a number out of range, a search with nothing to filter by) comes
 back as a sentence that says what to try instead, not as a validation dump.
@@ -76,7 +93,7 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 
 ## Remote
 
-`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same seven tools, no
+`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same eight tools, no
 sign-in and no key. It is public and read-only, rate limited per client, and the
 container holds no secret — it reaches only the public API.
 
