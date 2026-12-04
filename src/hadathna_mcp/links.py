@@ -1,7 +1,7 @@
 """Links into the Hadathana site: the reader's page for a hadith or a narrator.
 
-The API's own `url` points at the source the text came from (bukhari-pedia.net).
-These are the pages a reader can open on Hadathana itself.
+The API's own `url` points at the source the text came from (bukhari-pedia.net); the
+server leaves it out. These are the pages a reader can open on Hadathana itself.
 """
 
 import os

@@ -5,11 +5,11 @@ from conftest import RESPONSES, VALIDATION_DETAIL
 pytestmark = pytest.mark.anyio
 
 SITE = "https://www.hadathana.app"
-SEARCH_ONLY = ("narrators", "chain_count")
+SEARCH_ONLY = ("narrators", "chain_count", "url")
 
 
 def search_entries() -> list[dict]:
-    """The fixture's search items as the tool returns them: with page_url, no chains."""
+    """The fixture's search items as the tool returns them: with page_url, no chains, no url."""
     entries = []
     for entry in RESPONSES["/api/v3/hadiths"]["items"]:
         item = {
@@ -240,11 +240,9 @@ async def test_get_hadith_returns_every_entry_holding_the_number(connect, reques
     data = result.structured_content
     assert data["hadith_number"] == 221
     assert len(data["entries"]) == 2, "221 sits in two entries"
-    assert [entry["url"] for entry in data["entries"]] == [
-        entry["url"] for entry in RESPONSES["/api/v3/hadiths/221"]["entries"]
-    ]
+    assert [entry["page_url"] for entry in data["entries"]] == [f"{SITE}/hadith/221"] * 2
     first = data["entries"][0]
-    assert first["url"] == "https://www.bukhari-pedia.net/book/matn_bukhari/375"
+    assert "url" not in first, "the source site's page is left out"
     assert first["page_url"] == f"{SITE}/hadith/221"
     assert "text" not in first, "sanad and matn already carry the text"
     assert first["sanad"] == RESPONSES["/api/v3/hadiths/221"]["entries"][0]["sanad"]
@@ -410,7 +408,7 @@ async def test_get_narrator_biography_returns_every_source(connect, requests):
     assert requests[0].url.path == "/api/v3/narrators/55/biography"
     recorded = RESPONSES["/api/v3/narrators/55/biography"]
     assert result.structured_content == {
-        **recorded,
+        **{key: value for key, value in recorded.items() if key != "url"},
         "page_url": f"{SITE}/narrator/55",
         "sources": [
             {**source, "length": len(source["text"]), "truncated": False}
@@ -554,6 +552,26 @@ async def test_a_list_route_that_is_missing_says_to_check_the_api_url(connect, t
     assert "NoneType" not in text
     assert "HADATHNA_API_URL" in text
     assert "/api/v3" in text
+
+
+# --- the source site --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("search_hadiths", {"query": "داود"}),
+        ("search_hadiths_by_meaning", {"query": "الصبر عند المصيبة"}),
+        ("get_hadith", {"number": 221}),
+        ("get_narrator_biography", {"narrator_id": 55}),
+    ],
+)
+async def test_no_tool_returns_the_source_sites_page(connect, tool, arguments):
+    async with connect() as client:
+        result = await client.call_tool(tool, arguments)
+
+    assert result.is_error is False
+    assert "bukhari-pedia" not in str(result.structured_content)
 
 
 # --- search_hadiths_by_meaning ----------------------------------------------

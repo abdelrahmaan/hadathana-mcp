@@ -23,7 +23,7 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 All tools are read-only. Inputs are Arabic; diacritics and hamza forms do not matter.
 
 `page_url` is the reader's page on Hadathana (`https://www.hadathana.app/hadith/…` or
-`/narrator/…`), the link to cite; the `url` is the source page the text came from.
+`/narrator/…`), the link to cite. The source site's page is not returned.
 Each chain's `summary` reads the chain in order, from al-Bukhari's teacher to the
 last link, without adding a name the data does not hold.
 

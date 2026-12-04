@@ -1,6 +1,7 @@
 """What each tool returns: the v3 API's JSON, in the fields a model must act on.
 
-A model may leave a v3 field out; it never renames one, so every field here carries a
+A model may leave a v3 field out (every model leaves out the source page's `url`,
+so only Hadathana's `page_url` reaches the model); it never renames one, so every field here carries a
 name the API sends. Fields the server derives from a response are marked as such in
 their description. Terms follow GLOSSARY.md.
 """
@@ -80,9 +81,6 @@ class Chain(V3Model):
 class EntrySummary(V3Model):
     """One entry found by a search: its matn in full, without its chains."""
 
-    url: str = Field(
-        description="The entry's page on bukhari-pedia.net, where the text came from."
-    )
     page_url: str = Field(
         default="",
         description="The entry's page on Hadathana, the reader's page to cite.",
@@ -129,9 +127,6 @@ class HadithSearchResult(V3Model):
 class Entry(V3Model):
     """A whole entry: one hadith, or several consecutive ones shown together."""
 
-    url: str = Field(
-        description="The entry's page on bukhari-pedia.net, where the text came from."
-    )
     page_url: str = Field(
         default="",
         description="The entry's page on Hadathana, the reader's page to cite.",
@@ -254,9 +249,6 @@ class BiographySource(V3Model):
 
 class Biography(V3Model):
     narrator_id: int
-    url: str = Field(
-        description="The narrator's page on bukhari-pedia.net, where the text came from."
-    )
     page_url: str = Field(
         default="",
         description="The narrator's page on Hadathana, the reader's page to cite.",
