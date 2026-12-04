@@ -95,7 +95,7 @@ ARGUMENT_HINTS = {
     ),
     "get_narrator": "Find the id with search_narrators(name=...).",
     "search_hadiths": (
-        "A page holds at most 20 results: pass limit up to 20 and page with "
+        "Pass limit from 1 to 50 (a page holds at most 20 results) and page with "
         "offset=next_offset."
     ),
     "verify_quote": (
@@ -120,16 +120,9 @@ def has_words(text: str | None) -> bool:
     return bool(text and WORD.search(text))
 
 Limit = Annotated[int, Field(ge=1, le=50, description="Results per page, 1 to 50.")]
-# Hadith pages stay small: 20 entries with matn cut at 800 characters.
+# Hadith pages stay small: at most 20 entries, matn cut at 800 characters. The input keeps
+# 1 to 50 (clients cached that schema); a larger limit returns 20.
 HADITH_PAGE_MAX = 20
-HadithLimit = Annotated[
-    int,
-    Field(
-        ge=1,
-        le=HADITH_PAGE_MAX,
-        description=f"Results per page, 1 to {HADITH_PAGE_MAX}.",
-    ),
-]
 
 Offset = Annotated[
     int,
@@ -453,7 +446,7 @@ def create_server(
                 )
             ),
         ] = None,
-        limit: HadithLimit = 10,
+        limit: Limit = 10,
         offset: Offset = 0,
     ) -> HadithSearchResult:
         """Search Sahih al-Bukhari's hadiths by words in the text, narrator, book or topic.
@@ -463,7 +456,7 @@ def create_server(
         page_url on Hadathana; call get_hadith for the whole matn, the sanad and the
         chains.
 
-        A page holds at most 20 entries; page with offset=next_offset. total is how
+        A page holds at most 20 entries, whatever the limit; page with offset=next_offset. total is how
         many entries match. To count, call with limit=1 and read total.
         A total of 0 means nothing matched: try a shorter phrase, check the topic
         with list_topics, or ask search_hadiths_by_meaning for the idea in other words.
@@ -486,7 +479,7 @@ def create_server(
             book=book,
             topic=topic,
             skip=offset,
-            limit=limit,
+            limit=min(limit, HADITH_PAGE_MAX),
         )
         return HadithSearchResult(
             total=page["total"],

@@ -206,14 +206,21 @@ async def test_search_hadiths_page_two_returns_the_second_slice(connect):
     assert second.structured_content["results"] == [items[1]]
 
 
-@pytest.mark.parametrize("limit", [21, 50, 500])
-async def test_search_hadiths_caps_the_page_at_20(connect, requests, limit):
+@pytest.mark.parametrize("limit", [21, 50])
+async def test_search_hadiths_returns_at_most_20_whatever_the_limit(connect, requests, limit):
     async with connect() as client:
         result = await client.call_tool("search_hadiths", {"query": "x", "limit": limit})
 
+    assert result.is_error is False, "a limit the old schema allowed still works"
+    assert requests[0].url.params["limit"] == "20"
+
+
+async def test_search_hadiths_refuses_a_limit_over_50(connect, requests):
+    async with connect() as client:
+        result = await client.call_tool("search_hadiths", {"query": "x", "limit": 500})
+
     assert result.is_error is True
-    text = result.content[0].text
-    assert "at most 20" in text and "next_offset" in text
+    assert "next_offset" in result.content[0].text
     assert requests == [], "an invalid limit never reaches the API"
 
 
@@ -225,7 +232,7 @@ async def test_search_hadiths_takes_a_page_of_20(connect, requests):
     assert result.is_error is False
     assert requests[0].url.params["limit"] == "20"
     limit = tools["search_hadiths"].input_schema["properties"]["limit"]
-    assert limit["maximum"] == 20
+    assert limit["maximum"] == 50
     assert "at most 20" in tools["search_hadiths"].description
     narrators = tools["search_narrators"].input_schema["properties"]["limit"]
     assert narrators["maximum"] == 50, "the narrator search keeps its own page size"
