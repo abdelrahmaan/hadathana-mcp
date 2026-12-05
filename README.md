@@ -56,7 +56,7 @@ It needs [uv](https://docs.astral.sh/uv/). `uvx` downloads and runs the one vers
 **Claude Code**
 
 ```bash
-claude mcp add hadathna -- uvx hadathana-mcp@0.2.1
+claude mcp add hadathna -- uvx hadathana-mcp@0.2.2
 ```
 
 **Claude Desktop, Cursor, VS Code** (the `mcpServers` block of the client's config)
@@ -64,7 +64,7 @@ claude mcp add hadathna -- uvx hadathana-mcp@0.2.1
 ```json
 {
   "mcpServers": {
-    "hadathna": { "command": "uvx", "args": ["hadathana-mcp@0.2.1"] }
+    "hadathna": { "command": "uvx", "args": ["hadathana-mcp@0.2.2"] }
   }
 }
 ```
@@ -74,7 +74,7 @@ claude mcp add hadathna -- uvx hadathana-mcp@0.2.1
 ```toml
 [mcp_servers.hadathna]
 command = "uvx"
-args = ["hadathana-mcp@0.2.1"]
+args = ["hadathana-mcp@0.2.2"]
 ```
 
 Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو أبو هريرة؟».
@@ -92,8 +92,39 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 
 ## Remote
 
-The hosted endpoint `https://mcp.hadathana.app/mcp` is coming, and is not live yet.
-Until then, use the package, as installed above.
+`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same seven tools, no
+sign-in and no key. It is public and read-only, rate limited per client, and the
+container holds no secret: it reaches the API over a private Docker network.
+
+**claude.ai**: Customize > Connectors > Add custom connector, URL
+`https://mcp.hadathana.app/mcp`, Authentication «No sign in».
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http hadathna https://mcp.hadathana.app/mcp
+```
+
+**Cursor** (the `mcpServers` block of the client's config)
+
+```json
+{
+  "mcpServers": {
+    "hadathna": { "url": "https://mcp.hadathana.app/mcp" }
+  }
+}
+```
+
+**Codex**
+
+```bash
+codex mcp add hadathna --url https://mcp.hadathana.app/mcp
+```
+
+**ChatGPT**: on Business, Enterprise and Edu plans, add it as a custom MCP server with
+URL `https://mcp.hadathana.app/mcp` and **No authentication**.
+
+The same server runs on your machine over stdio, as installed above.
 
 ## Limits
 
