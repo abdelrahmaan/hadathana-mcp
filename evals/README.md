@@ -9,7 +9,7 @@ that) and not to judge style.
 - `check.py` — normalization, the typed checks, `score()`, and the API
   prechecks that prove every expected value.
 - `run.py` — prechecks the API, then runs `claude -p` task by task, with this
-  checkout's `hadathna-mcp` as the only MCP server.
+  checkout's `hadathana-mcp` as the only MCP server.
 - `results/` — written by `run.py` at run time; keep it out of commits.
 
 Each line of `tasks.jsonl` has `id`, `prompt`, `expect`, `covers` and `notes`.
@@ -71,7 +71,7 @@ Options:
 - `--dry-run` — all prechecks and the exact commands, no `claude -p`.
 
 Every task starts in a fresh empty temporary directory. `--mcp-config` loads only
-this checkout's server (`uv run --directory <checkout> hadathna-mcp`), and
+this checkout's server (`uv run --directory <checkout> hadathana-mcp`), and
 `--strict-mcp-config` hides every other MCP server. Only `mcp__hadathna__*` is
 allowed; `WebSearch`, `WebFetch`, `Bash`, `Read`, `Write`, `Edit`, `Glob`,
 `Grep`, `NotebookEdit` and `Task` are denied, and `--permission-mode dontAsk`
@@ -103,7 +103,7 @@ matn-without-number        PASS  -                        search_hadiths        
   cache_read_input_tokens` from the final `result` event.
 
 The JSONL starts with a header (git SHA, `claude --version`, model, the
-`hadathna-mcp` version from `uv.lock`, the API URL and the command
+`hadathana-mcp` version from `uv.lock`, the API URL and the command
 shape), then one record per task with `checks`, `failed_checks`, `final_text`,
 `tool_calls`, `usage` and `error`, then a summary line. `final_text` is kept so
 a human can catch a value the typed checks cannot, such as an invented rank.

@@ -27,4 +27,4 @@ USER hadathna
 
 # The server writes nothing: the compose file mounts the filesystem read-only.
 EXPOSE 8765
-CMD ["hadathna-mcp", "--http"]
+CMD ["hadathana-mcp", "--http"]

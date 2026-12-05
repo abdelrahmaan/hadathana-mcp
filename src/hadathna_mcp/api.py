@@ -21,12 +21,13 @@ logger = logging.getLogger("hadathna_mcp")
 def package_version() -> str:
     """The installed package's version, or 0.0.0 when the metadata is missing."""
     try:
-        return version("hadathna-mcp")
+        return version("hadathana-mcp")
     except PackageNotFoundError:
         return "0.0.0"
 
 
 # Sent with every call so the API can count usage per version and tool; nothing else.
+# The token keeps the old name: the API (app/mcp_usage.py) counts only `hadathna-mcp/<version>`.
 USER_AGENT = f"hadathna-mcp/{package_version()}"
 
 
