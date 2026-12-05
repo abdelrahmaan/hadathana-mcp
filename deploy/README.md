@@ -52,7 +52,7 @@ alias mcp-prod='docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -
 
 ```bash
 curl -fsS https://mcp-dev.hadathana.app/health
-# {"status":"ok","version":"0.2.1"}
+# {"status":"ok","version":"0.2.2"}
 
 # one request, no session: stateless mode needs no handshake first
 curl -sS https://mcp-dev.hadathana.app/mcp \
