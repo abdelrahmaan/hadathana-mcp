@@ -21,6 +21,11 @@ services:
       HADATHNA_SITE_URL: ${HADATHNA_SITE_URL}
       HADATHNA_ALLOWED_HOSTS: ${HADATHNA_ALLOWED_HOSTS}
       HADATHNA_HTTP_HOST: 0.0.0.0
+      # Per-client limits inside the server; Traefik's per-IP ceiling stays in front.
+      MCP_SESSION_PER_MINUTE: ${MCP_SESSION_PER_MINUTE:-100}
+      MCP_SESSION_PER_DAY: ${MCP_SESSION_PER_DAY:-5000}
+      MCP_LIMITS_ENABLED: ${MCP_LIMITS_ENABLED:-true}
+      MCP_LIMITS_EXEMPT_CIDRS: ${MCP_LIMITS_EXEMPT_CIDRS:-}
 
     # No ports: Traefik reaches the container by name over the shared network.
     networks:

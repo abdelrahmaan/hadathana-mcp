@@ -127,6 +127,23 @@ URL `https://mcp.hadathana.app/mcp` and **No authentication**.
 
 The same server runs on your machine over stdio, as installed above.
 
+## Limits
+
+Free, no account, fair use: about 100 requests a minute and 5,000 a day per user. A
+request over a limit gets HTTP 429 with `Retry-After` and a JSON-RPC error that says which
+limit it hit and when it resets; the daily count resets at midnight UTC. `GET /health` is
+never limited, and a wider 300-a-minute ceiling per client address sits in front of the
+server for a client that opens many sessions. The hosted endpoint counts per client
+address, and the shared addresses the big AI platforms call from are exempt from the
+per-user counters; the 300-a-minute ceiling still applies to them.
+
+الاستخدام مجاني وبلا حساب وباستخدام عادل: نحو 100 طلب في الدقيقة و5,000 في اليوم لكل
+مستخدم. الطلب الزائد يعود بـ HTTP 429 مع `Retry-After` وخطأ JSON-RPC يقول أي حد بلغته
+ومتى يُصفَّر؛ وعدّاد اليوم يُصفَّر عند منتصف الليل UTC. المسار `/health` لا يُحدّ أبدًا،
+وأمام الخادم سقف أوسع عند 300 طلب في الدقيقة لكل عنوان، لحماية الخادم من فتح جلسات
+كثيرة. الخادم المستضاف يعدّ لكل عنوان عميل، وعناوين المنصّات المشتركة اللي بتتصل منها
+منصات مثل claude.ai وChatGPT معفاة من العدّادات، ويظل سقف الـ 300 طلب في الدقيقة عليها.
+
 ## What it sends
 
 Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` and

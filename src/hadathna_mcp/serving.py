@@ -31,7 +31,7 @@ def http_host() -> str:
 
 def http_port() -> int:
     """The port to listen on: HADATHNA_HTTP_PORT, or 8765."""
-    port = _whole_number("HADATHNA_HTTP_PORT", HTTP_PORT)
+    port = whole_number("HADATHNA_HTTP_PORT", HTTP_PORT)
     if port > 65535:
         raise ValueError(f"HADATHNA_HTTP_PORT must be a port, not {port}.")
     return port
@@ -39,10 +39,10 @@ def http_port() -> int:
 
 def max_concurrent() -> int:
     """How many tool calls may run at once: HADATHNA_MAX_CONCURRENT, or 16."""
-    return _whole_number("HADATHNA_MAX_CONCURRENT", MAX_CONCURRENT)
+    return whole_number("HADATHNA_MAX_CONCURRENT", MAX_CONCURRENT)
 
 
-def _whole_number(name: str, default: int) -> int:
+def whole_number(name: str, default: int) -> int:
     """A positive integer from the environment, or `default` when it is unset."""
     raw = os.environ.get(name, "").strip()
     if not raw:

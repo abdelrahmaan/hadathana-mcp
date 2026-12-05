@@ -97,6 +97,10 @@ why (usually the API URL or an unreachable Traefik network).
 | `HADATHNA_ALLOWED_HOSTS` | Left unset on the VPS: Traefik routes only `MCP_HOST`, and the package check would refuse a hosted client that sends an `Origin` header. Set it only when the server is exposed without such a proxy. |
 | `HADATHNA_API_URL` | The Hadathna API the tools read |
 | `HADATHNA_SITE_URL` | Site used for `page_url` in results |
+| `MCP_SESSION_PER_MINUTE` | Requests a client IP (or session, when stateful) may make in a minute; default `100` |
+| `MCP_SESSION_PER_DAY` | The same over a UTC day; default `5000` |
+| `MCP_LIMITS_ENABLED` | `true` (default); `false` turns the server's own limits off |
+| `MCP_LIMITS_EXEMPT_CIDRS` | Client-address CIDRs that skip the counters; Anthropic + OpenAI egress ranges |
 
 So no Host or Origin check runs in the container: Traefik routes only `MCP_HOST` to it.
 A browser page could call the endpoint too; it serves only public, read-only data, and
@@ -109,11 +113,61 @@ that waits more than 10 seconds for one of those slots is told to retry.
 The HTTP transport is stateless and answers with JSON, not an SSE stream: nothing is
 kept between requests, so a restart or a second replica costs a client nothing, and no
 proxy has to hold a stream open. `GET /mcp` answers 405 (the protocol's way to say the
-server opens no stream), so an idle GET cannot hold one of the 32 in-flight slots.
+server opens no stream), so an idle GET cannot hold one of the 32 in-flight slots. A
+stateless server issues no `Mcp-Session-Id`, so the request limits count against the
+client address instead (see [The limits](#the-limits) below).
 
-## The two limits at Traefik
+## The limits
 
-Both are labels on the service in `deploy/docker-compose.yml`, per environment:
+### In the server, per client IP
+
+`POST /mcp` is counted in fixed windows: 100 requests a minute and 5,000 in a UTC day per
+client IP (per issued session if the server is ever run stateful). The counters live in
+the process — the container is read-only and writes nothing — cover one replica, and start
+at zero on every restart. A request over a limit is answered before the MCP app sees it:
+HTTP 429, `Retry-After` with the seconds to the window's end, and a JSON-RPC error
+carrying the request's own `id`:
+
+```json
+{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"بلغت حد الاستخدام: 100 طلب في الدقيقة؛ … The limit is 100 requests a minute; it resets at 12:01 UTC."}}
+```
+
+`GET /health`, and every path other than `POST /mcp`, pass untouched: the healthcheck can
+never be limited.
+
+**The header is the key only on a stateful server.** This one runs
+`stateless_http: True` (`run_options()` in `src/hadathna_mcp/server.py`), so the SDK issues
+no `Mcp-Session-Id` and a client sends none. The key is the client address:
+`X-Real-Ip` from Traefik, else the last `X-Forwarded-For` entry, else the socket peer. A
+stateless server also ignores a `Mcp-Session-Id` a client sends, because no such session
+exists and a new invented value per request would reset the count.
+
+That is the right unit for the interactive clients: Claude Code, Cursor and Codex call
+from the user's own address, so one address is one user. claude.ai and ChatGPT are the
+exception — their users arrive from a few shared egress addresses, where one address is
+many people — so those ranges go in `MCP_LIMITS_EXEMPT_CIDRS` and skip both counters.
+Traefik's 300-a-minute per-address ceiling still applies to an exempt address.
+
+`MCP_LIMITS_EXEMPT_CIDRS` is comma-separated IPv4 and IPv6 CIDRs; a bare address is its
+own `/32` or `/128`. It is matched against the same `X-Real-Ip` Traefik writes, so a caller
+cannot put itself in an exempt range by sending the header. The committed value holds
+Anthropic's outbound ranges and OpenAI's ChatGPT-connector ranges, both from the vendors'
+official pages (the env files name the URLs and the read date); refresh the OpenAI part when
+its file changes, and never add a guessed or third-party list. A malformed entry stops the
+server at startup.
+
+The settings, set in `deploy/dev.env` and `deploy/prod.env`:
+
+| Variable | Default | Use |
+|---|---|---|
+| `MCP_SESSION_PER_MINUTE` | `100` | Requests one client IP (or session, when stateful) may make in a minute |
+| `MCP_SESSION_PER_DAY` | `5000` | The same over a UTC day; the counter resets at `00:00 UTC` |
+| `MCP_LIMITS_ENABLED` | `true` | `false` turns the server's own limits off; Traefik's stay |
+| `MCP_LIMITS_EXEMPT_CIDRS` | Anthropic + OpenAI egress | Client-address CIDRs that skip both counters, such as the AI platforms' egress ranges |
+
+### At Traefik, per client IP
+
+These are labels on the service in `deploy/docker-compose.yml`, per environment:
 
 - **Rate limit per client IP** — 300 requests a minute, burst 100. Deliberately
   generous: claude.ai and ChatGPT call from their own servers, so one IP is many
@@ -122,6 +176,39 @@ Both are labels on the service in `deploy/docker-compose.yml`, per environment:
   is the `X-Mcp-Bucket` header, which a middleware just before it sets to one
   constant, so this is global, not per client. It bounds how many requests can be open on the endpoint at once; of
   those, the server then runs at most 16 tool calls.
+
+### The real client IP
+
+Traefik's limiter picks its source with `sourceCriterion`; with none set it uses the
+request's remote address (`ipStrategy.depth=0`, the default). That is the real client
+here, because Traefik is the edge: DNS points both names straight at the VPS and no CDN
+or load balancer sits in front of it. No `ipStrategy` is needed, and adding one would be
+wrong: there is no hop to count back through.
+
+The container's key is safe for the same reason. Traefik deletes `X-Real-Ip` and every
+`X-Forwarded-*` header from a request whose peer it does not trust, writes `X-Real-Ip`
+from the connection it accepted, and appends that same address to the end of
+`X-Forwarded-For` while proxying. So a client cannot choose either header through this
+setup; the server reads `X-Real-Ip` first and the last forwarded entry second. (The delete
+is in `pkg/middlewares/forwardedheaders/forwarded_header.go`, Traefik v3.5.)
+
+Two things change together if a proxy or CDN is ever put in front, or every client shares
+one bucket:
+
+- **Traefik's limiter:** set `sourceCriterion.ipStrategy.excludedIPs` to the proxy's
+  ranges, so it takes the first address the proxy did not write. Prefer that to `depth`:
+  Traefik's docs note that, at rate-limit time, the connecting hop has not been appended
+  to `X-Forwarded-For` yet (Traefik appends it while proxying, after the middleware), so
+  counting that hop in `depth` selects the wrong entry.
+- **The container:** add the proxy to `forwardedHeaders.trustedIPs`, or Traefik keeps
+  treating the proxy's address as the client. That also lets the proxy's own `X-Real-Ip`
+  through, so it must carry the client's address rather than pass along the client's own
+  header. If the proxy writes no `X-Real-Ip`, Traefik fills it from the proxy's address
+  and the last forwarded entry is the proxy too: the server's key then becomes one bucket
+  for everyone behind the CDN until the server learns to skip trusted hops.
+
+Source: Traefik's RateLimit reference, read 2026-12-05:
+<https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/ratelimit/>.
 
 ## Updating
 
@@ -132,7 +219,8 @@ mcp-prod up -d
 ```
 
 The server keeps no session state, so `up -d` drops no conversation: a client's next
-request is a fresh one and works against the new container.
+request is a fresh one and works against the new container. The request counters are in
+memory too, so they start at zero with the new process.
 
 ## The API's internal network
 

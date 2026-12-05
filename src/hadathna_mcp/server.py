@@ -10,6 +10,7 @@ import functools
 import inspect
 import json
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -25,7 +26,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import quotes, serving
+from . import limits, quotes, serving
 from .api import HadathnaAPI, new_http_client, package_version
 from .models import (
     Biography,
@@ -807,6 +808,7 @@ def run_options(argv: list[str] | None = None) -> tuple[str, dict[str, Any]]:
         host = serving.http_host()
         port = args.port or serving.http_port()
         security = serving.transport_security()
+        limits.settings()  # a bad limit stops the server at startup, not at a request
     except ValueError as error:
         parser.error(str(error))
     return "streamable-http", {
@@ -853,10 +855,24 @@ def no_listening_stream(app: ASGIApp) -> ASGIApp:
     return guarded
 
 
-def http_app(server: MCPServer[Any], options: dict[str, Any]) -> ASGIApp:
-    """The app `--http` serves: the SDK's Streamable HTTP app, GET /mcp refused."""
+def http_app(
+    server: MCPServer[Any],
+    options: dict[str, Any],
+    *,
+    clock: Callable[[], float] | None = None,
+) -> ASGIApp:
+    """The app `--http` serves: the SDK's Streamable HTTP app, GET /mcp refused,
+    and POST /mcp counted per client IP (per session when the server is stateful).
+
+    `clock` is the limit counter's time source; tests freeze it, production leaves it.
+    """
     app_options = {key: value for key, value in options.items() if key != "port"}
-    return no_listening_stream(server.streamable_http_app(**app_options))
+    app = no_listening_stream(server.streamable_http_app(**app_options))
+    return limits.wrap(
+        app,
+        stateless=bool(app_options.get("stateless_http")),
+        clock=clock or time.time,
+    )
 
 
 def main() -> None:
