@@ -112,7 +112,7 @@ def _claude_version(claude: str) -> str:
 
 
 def _mcp_version() -> str:
-    """hadathna-mcp's version from uv.lock, without a TOML dependency."""
+    """hadathana-mcp's version from uv.lock, without a TOML dependency."""
     try:
         text = UV_LOCK.read_text(encoding="utf-8")
     except OSError:
@@ -121,13 +121,13 @@ def _mcp_version() -> str:
         import tomllib  # Python 3.11+
     except ImportError:
         pattern = re.compile(
-            r'\[\[package\]\]\s*\nname = "hadathna-mcp"\s*\nversion = "([^"]+)"'
+            r'\[\[package\]\]\s*\nname = "hadathana-mcp"\s*\nversion = "([^"]+)"'
         )
         match = pattern.search(text)
         return match.group(1) if match else "unknown"
     data = tomllib.loads(text)
     for package in data.get("package", []):
-        if package.get("name") == "hadathna-mcp":
+        if package.get("name") == "hadathana-mcp":
             return str(package.get("version", "unknown"))
     return "unknown"
 
@@ -165,7 +165,7 @@ def mcp_config(api_url: str) -> str:
     """The one MCP server Claude sees: this checkout's server, reading api_url."""
     server = {
         "command": "uv",
-        "args": ["run", "--directory", str(MCP_DIR), "hadathna-mcp"],
+        "args": ["run", "--directory", str(MCP_DIR), "hadathana-mcp"],
         "env": {"HADATHNA_API_URL": api_url},
     }
     return json.dumps({"mcpServers": {"hadathna": server}})
@@ -455,7 +455,7 @@ def run(args: argparse.Namespace) -> int:
     print(f"git: {sha}")
     print(f"claude: {claude_version}")
     print(f"model: {args.model}")
-    print(f"hadathna-mcp: {mcp_version} (uv.lock)")
+    print(f"hadathana-mcp: {mcp_version} (uv.lock)")
     print(f"api: {api_url}")
     print(
         "flags: verified in `claude --help`; "

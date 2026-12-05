@@ -1,19 +1,21 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.abdelrahmaan/hadathna-mcp",
-  "title": "Hadathna",
+  "name": "io.github.abdelrahmaan/hadathana-mcp",
+  "title": "Hadathana",
   "description": "Search Sahih al-Bukhari's hadiths, chains and narrators, in Arabic. Read-only, no key.",
   "repository": {
-    "url": "https://github.com/abdelrahmaan/hadathna-mcp",
+    "url": "https://github.com/abdelrahmaan/hadathana-mcp",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "hadathna-mcp",
-      "version": "0.1.0",
-      "transport": { "type": "stdio" },
+      "identifier": "hadathana-mcp",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
       "environmentVariables": [
         {
           "name": "HADATHNA_API_URL",
@@ -21,8 +23,22 @@
           "isRequired": false,
           "isSecret": false,
           "format": "string"
+        },
+        {
+          "name": "HADATHNA_SITE_URL",
+          "description": "The site page_url links point at. Default: https://www.hadathana.app",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
         }
       ]
     }
-  ]
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.hadathana.app/mcp"
+    }
+  ],
+  "websiteUrl": "https://www.hadathana.app"
 }

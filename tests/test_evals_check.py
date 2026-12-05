@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from hadathna_mcp.links import hadith_page_url, narrator_page_url
+
 EVALS = Path(__file__).resolve().parents[1] / "evals"
 
 
@@ -34,12 +36,17 @@ def _task(expect: dict) -> dict:
 # --- the task file ---------------------------------------------------------
 
 
-def test_tasks_file_has_twenty_tasks_and_ten_multi_step():
+def test_tasks_file_has_twenty_one_tasks_and_eleven_multi_step():
     tasks = check.load_tasks(EVALS / "tasks.jsonl")
     check.validate_tasks(tasks)
-    assert len(tasks) == 20
-    assert sum("multi-step" in task["covers"] for task in tasks) == 10
-    assert len({task["id"] for task in tasks}) == 20
+    assert len(tasks) == 21
+    assert sum("multi-step" in task["covers"] for task in tasks) == 11
+    assert len({task["id"] for task in tasks}) == 21
+
+
+def test_page_urls_are_built_like_the_servers():
+    assert check.hadith_page(221) == hadith_page_url(221)
+    assert check.narrator_page(1405) == narrator_page_url(1405)
 
 
 def test_precheck_refuses_a_non_local_api_before_any_request():

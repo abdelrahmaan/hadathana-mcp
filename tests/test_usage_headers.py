@@ -23,5 +23,5 @@ async def test_each_call_carries_the_version_and_the_tool(connect, requests, too
 
     assert requests, f"{tool} sent no request"
     for request in requests:
-        assert request.headers["user-agent"] == f"hadathna-mcp/{version('hadathna-mcp')}"
+        assert request.headers["user-agent"] == f"hadathna-mcp/{version('hadathana-mcp')}"
         assert request.headers["x-mcp-tool"] == tool
