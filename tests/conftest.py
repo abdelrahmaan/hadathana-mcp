@@ -25,7 +25,6 @@ def recorded(name: str) -> dict:
 # The paths the tools call, each with the response the real API gave for it.
 RECORDED = {
     "/api/v3/hadiths": "v3_hadiths_search.json",
-    "/api/v3/hadiths/by-meaning": "v3_hadiths_by_meaning.json",
     "/api/v3/hadiths/4": "v3_hadith_4.json",
     "/api/v3/hadiths/221": "v3_hadith_221.json",
     "/api/v3/narrators": "v3_narrators_search.json",

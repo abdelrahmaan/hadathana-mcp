@@ -12,6 +12,10 @@ def no_http_settings(monkeypatch):
         "HADATHNA_HTTP_HOST",
         "HADATHNA_HTTP_PORT",
         "HADATHNA_ALLOWED_HOSTS",
+        "MCP_SESSION_PER_MINUTE",
+        "MCP_SESSION_PER_DAY",
+        "MCP_LIMITS_ENABLED",
+        "MCP_LIMITS_EXEMPT_CIDRS",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -63,6 +67,20 @@ def test_a_port_on_the_command_line_wins_over_the_environment(monkeypatch):
 
 def test_an_unusable_port_setting_is_a_usage_error(monkeypatch):
     monkeypatch.setenv("HADATHNA_HTTP_PORT", "eighty")
+
+    with pytest.raises(SystemExit):
+        run_options(["--http"])
+
+
+def test_an_unusable_limit_setting_is_a_usage_error(monkeypatch):
+    monkeypatch.setenv("MCP_SESSION_PER_DAY", "many")
+
+    with pytest.raises(SystemExit):
+        run_options(["--http"])
+
+
+def test_an_unusable_exempt_list_is_a_usage_error(monkeypatch):
+    monkeypatch.setenv("MCP_LIMITS_EXEMPT_CIDRS", "not-a-cidr")
 
     with pytest.raises(SystemExit):
         run_options(["--http"])

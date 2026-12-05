@@ -53,13 +53,31 @@ async def test_the_server_offers_exactly_its_tools(connect):
         "get_narrator_biography",
         "list_topics",
         "search_hadiths",
-        "search_hadiths_by_meaning",
         "search_narrators",
         "verify_quote",
     ]
     for tool in tools:
         assert tool.description, f"{tool.name} has no description for the model"
         assert tool.annotations.read_only_hint is True
+
+
+async def test_no_tool_mentions_the_removed_meaning_search(connect):
+    """search_hadiths_by_meaning is gone: nothing a model reads may name it."""
+    async with connect() as client:
+        tools = (await client.list_tools()).tools
+
+    for tool in tools:
+        shown = json.dumps(
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+                "output_schema": tool.output_schema,
+            },
+            ensure_ascii=False,
+        ).lower()
+        assert "meaning" not in shown, tool.name
+        assert "by_meaning" not in shown, tool.name
 
 
 # --- search_hadiths --------------------------------------------------------
@@ -113,7 +131,7 @@ def with_matn_length(length: int):
     """The fake API, its first search item's matn `length` characters long."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path not in ("/api/v3/hadiths", "/api/v3/hadiths/by-meaning"):
+        if request.url.path != "/api/v3/hadiths":
             return answer(request)
         body = json.loads(answer(request).content)
         first = {**body["items"][0], "matn": ("ب" * (length - 1)) + "ة"}
@@ -122,10 +140,9 @@ def with_matn_length(length: int):
     return handler
 
 
-@pytest.mark.parametrize("tool", ["search_hadiths", "search_hadiths_by_meaning"])
-async def test_a_search_cuts_a_matn_over_800_characters_and_says_so(connect, tool):
+async def test_a_search_cuts_a_matn_over_800_characters_and_says_so(connect):
     async with connect(with_matn_length(801)) as client:
-        result = await client.call_tool(tool, {"query": "الصبر"})
+        result = await client.call_tool("search_hadiths", {"query": "الصبر"})
 
     first = result.structured_content["results"][0]
     assert first["matn"] == "ب" * 800 + "…"
@@ -145,11 +162,10 @@ async def test_the_matn_descriptions_send_the_model_to_get_hadith(connect):
     async with connect() as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
 
-    for name in ("search_hadiths", "search_hadiths_by_meaning"):
-        assert "matn_truncated" in tools[name].description
-        assert "get_hadith" in tools[name].description
-        schema = json.dumps(tools[name].output_schema, ensure_ascii=False)
-        assert "call get_hadith for the whole text" in schema
+    assert "matn_truncated" in tools["search_hadiths"].description
+    assert "get_hadith" in tools["search_hadiths"].description
+    schema = json.dumps(tools["search_hadiths"].output_schema, ensure_ascii=False)
+    assert "call get_hadith for the whole text" in schema
 
 
 async def test_search_hadiths_next_offset_on_the_first_page(connect):
@@ -599,7 +615,6 @@ async def test_every_tool_reads_v3_only(connect, requests):
     """Every tool reads /api/v3; the frozen v2 shapes are not mirrored any more."""
     calls = {
         "search_hadiths": {"query": "صلاة"},
-        "search_hadiths_by_meaning": {"query": "الصبر عند المصيبة"},
         "get_hadith": {"number": 4},
         "search_narrators": {"name": "أبو هريرة"},
         "get_narrator": {"narrator_id": 55},
@@ -655,7 +670,6 @@ async def test_a_list_route_that_is_missing_is_unavailable_to_the_model(connect,
     ("tool", "arguments"),
     [
         ("search_hadiths", {"query": "داود"}),
-        ("search_hadiths_by_meaning", {"query": "الصبر عند المصيبة"}),
         ("get_hadith", {"number": 221}),
         ("get_narrator_biography", {"narrator_id": 55}),
         ("verify_quote", {"text": "ما أنا بقارئ", "number": 4}),
@@ -667,47 +681,6 @@ async def test_no_tool_returns_the_source_sites_page(connect, tool, arguments):
 
     assert result.is_error is False
     assert "bukhari-pedia" not in str(result.structured_content)
-
-
-# --- search_hadiths_by_meaning ----------------------------------------------
-
-
-async def test_search_by_meaning_sends_the_query_and_limit(connect, requests):
-    async with connect() as client:
-        await client.call_tool("search_hadiths_by_meaning", {"query": "الصبر عند المصيبة", "limit": 3})
-
-    assert requests[0].url.path == "/api/v3/hadiths/by-meaning"
-    assert requests[0].url.params["q"] == "الصبر عند المصيبة"
-    assert requests[0].url.params["limit"] == "3"
-
-
-async def test_search_by_meaning_returns_ranked_entries_with_their_pages(connect):
-    recorded = RESPONSES["/api/v3/hadiths/by-meaning"]
-    async with connect() as client:
-        result = await client.call_tool("search_hadiths_by_meaning", {"query": "الصبر عند المصيبة"})
-
-    body = result.structured_content
-    assert body["mode"] == recorded["mode"]
-    assert [r["hadith_numbers"] for r in body["results"]] == [i["hadith_numbers"] for i in recorded["items"]]
-    first = body["results"][0]
-    assert first["page_url"] == f"{SITE}/hadith/{first['hadith_numbers'][0]}"
-
-
-async def test_search_by_meaning_asks_for_an_arabic_query(connect):
-    """The keyword half cannot match an English query against Arabic texts."""
-    async with connect() as client:
-        tools = {t.name: t for t in (await client.list_tools()).tools}
-
-    description = tools["search_hadiths_by_meaning"].description
-    assert "Arabic" in description
-    assert "search_hadiths" in description
-
-
-async def test_a_phrase_search_with_no_match_points_to_the_meaning_search(connect):
-    async with connect() as client:
-        tools = {t.name: t for t in (await client.list_tools()).tools}
-
-    assert "search_hadiths_by_meaning" in tools["search_hadiths"].description
 
 
 # --- arguments the tools refuse --------------------------------------------
@@ -907,7 +880,7 @@ async def test_verify_quote_not_in_the_hadith_says_so_and_what_next(connect):
     assert data["matches"] == []
     assert data["checked_hadiths"] == [4]
     assert "without number" in data["note"]
-    assert "search_hadiths_by_meaning" in data["note"]
+    assert "shorter, exact part" in data["note"]
 
 
 async def test_verify_quote_with_a_number_no_entry_holds(connect):
@@ -955,7 +928,7 @@ async def test_verify_quote_found_nowhere_says_so(connect, requests):
     assert data["found"] is False
     assert data["checked_hadiths"] == []
     assert "No hadith in Sahih al-Bukhari holds these words" in data["note"]
-    assert "search_hadiths_by_meaning" in data["note"]
+    assert "shorter, exact part" in data["note"]
 
 
 async def test_verify_quote_reads_entries_showing_the_quote_first_and_at_most_five(
@@ -1003,5 +976,5 @@ async def test_verify_quote_is_a_read_only_tool_with_its_arabic_title(connect):
     tool = tools["verify_quote"]
     assert tool.title == "التحقق من نص منقول"
     assert tool.annotations.read_only_hint is True
-    assert "search_hadiths_by_meaning" in tool.description
+    assert "shorter, exact part" in tool.description
     assert tool.input_schema["required"] == ["text"]
