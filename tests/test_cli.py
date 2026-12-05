@@ -1,4 +1,4 @@
-"""How `hadathna-mcp` is served: stdio by default, Streamable HTTP on --http."""
+"""How `hadathana-mcp` is served: stdio by default, Streamable HTTP on --http."""
 
 import pytest
 

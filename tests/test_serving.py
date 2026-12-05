@@ -30,7 +30,7 @@ def no_settings(monkeypatch):
 
 
 def http_app():
-    """The app `hadathna-mcp --http` serves, minus the uvicorn server around it."""
+    """The app `hadathana-mcp --http` serves, minus the uvicorn server around it."""
     _, options = run_options(["--http"])
     return server.http_app(create_server(), options)
 

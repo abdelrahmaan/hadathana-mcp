@@ -11,7 +11,7 @@ pytestmark = pytest.mark.anyio
 
 
 def test_the_package_version_is_what_was_installed():
-    assert package_version() == version("hadathna-mcp")
+    assert package_version() == version("hadathana-mcp")
 
 
 def test_missing_package_metadata_reports_0_0_0(monkeypatch):
@@ -26,7 +26,7 @@ def test_missing_package_metadata_reports_0_0_0(monkeypatch):
 async def test_initialize_reports_the_package_version(connect):
     async with connect() as client:
         assert client.server_info is not None
-        assert client.server_info.version == version("hadathna-mcp")
+        assert client.server_info.version == version("hadathana-mcp")
 
 
 async def test_initialize_reports_the_fallback_version(connect, monkeypatch):

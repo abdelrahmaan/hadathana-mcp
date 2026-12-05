@@ -1,6 +1,6 @@
 """How the HTTP server is exposed: its address, the hosts it answers, and its limits.
 
-Every setting has a default that is right for a laptop, so `hadathna-mcp --http`
+Every setting has a default that is right for a laptop, so `hadathana-mcp --http`
 with no environment listens on 127.0.0.1 only; the container sets the four
 HADATHNA_* variables that widen it (see deploy/docker-compose.yml).
 """

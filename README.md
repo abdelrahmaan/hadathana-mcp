@@ -1,4 +1,4 @@
-# hadathna-mcp
+# hadathana-mcp
 
 An MCP server over Sahih al-Bukhari: its hadiths, their chains of narrators, and the
 narrators' biographies. Any MCP client (Claude, Codex, Cursor, VS Code, your own agent)
@@ -6,7 +6,7 @@ can ask it questions, and the model answers with hadith numbers it can cite.
 
 It reads the public Hadathna API (`https://api.hadathana.app`). No key, no account.
 
-<!-- mcp-name: io.github.abdelrahmaan/hadathna-mcp -->
+<!-- mcp-name: io.github.abdelrahmaan/hadathana-mcp -->
 
 ## Tools
 
@@ -57,7 +57,7 @@ It needs [uv](https://docs.astral.sh/uv/). `uvx` downloads and runs the one vers
 **Claude Code**
 
 ```bash
-claude mcp add hadathna -- uvx hadathna-mcp@0.2.0
+claude mcp add hadathna -- uvx hadathana-mcp@0.2.0
 ```
 
 **Claude Desktop, Cursor, VS Code** (the `mcpServers` block of the client's config)
@@ -65,7 +65,7 @@ claude mcp add hadathna -- uvx hadathna-mcp@0.2.0
 ```json
 {
   "mcpServers": {
-    "hadathna": { "command": "uvx", "args": ["hadathna-mcp@0.2.0"] }
+    "hadathna": { "command": "uvx", "args": ["hadathana-mcp@0.2.0"] }
   }
 }
 ```
@@ -75,7 +75,7 @@ claude mcp add hadathna -- uvx hadathna-mcp@0.2.0
 ```toml
 [mcp_servers.hadathna]
 command = "uvx"
-args = ["hadathna-mcp@0.2.0"]
+args = ["hadathana-mcp@0.2.0"]
 ```
 
 Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو أبو هريرة؟».
@@ -135,7 +135,7 @@ else is sent: not your question, not the model's text, no identifier.
 
 ## Source
 
-[github.com/abdelrahmaan/hadathna-mcp](https://github.com/abdelrahmaan/hadathna-mcp).
+[github.com/abdelrahmaan/hadathana-mcp](https://github.com/abdelrahmaan/hadathana-mcp).
 
 ## License
 

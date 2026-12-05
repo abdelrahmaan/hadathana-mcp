@@ -1,6 +1,6 @@
 """The Hadathna MCP server: read-only tools over Sahih al-Bukhari.
 
-Run it with `uv run hadathna-mcp` (stdio) or `uv run hadathna-mcp --http`
+Run it with `uv run hadathana-mcp` (stdio) or `uv run hadathana-mcp --http`
 (Streamable HTTP; 127.0.0.1:8765 unless HADATHNA_HTTP_HOST and
 HADATHNA_HTTP_PORT say otherwise). The API it reads is HADATHNA_API_URL.
 """
@@ -789,7 +789,7 @@ def run_options(argv: list[str] | None = None) -> tuple[str, dict[str, Any]]:
     the proxy. The Host check comes from HADATHNA_ALLOWED_HOSTS; unset leaves
     the mcp package's own default.
     """
-    parser = argparse.ArgumentParser(prog="hadathna-mcp")
+    parser = argparse.ArgumentParser(prog="hadathana-mcp")
     parser.add_argument(
         "--http",
         action="store_true",
