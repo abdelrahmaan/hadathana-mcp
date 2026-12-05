@@ -35,7 +35,6 @@ from .models import (
     EntrySummary,
     HadithNumberEntries,
     HadithSearchResult,
-    MeaningSearchResult,
     Narrator,
     NarratorSearchResult,
     NarratorSummary,
@@ -227,8 +226,8 @@ def quote_note(
             "goes on after the quote."
         )
     paraphrase = (
-        "It may be a paraphrase or another wording: search_hadiths_by_meaning finds "
-        "the idea in other words."
+        "It may be a paraphrase or another wording: search_hadiths finds entries by "
+        "a shorter, exact part of it."
     )
     if number is not None:
         return (
@@ -243,7 +242,7 @@ def quote_note(
     return (
         f"Not found letter for letter in the {checked} hadiths read in full, among "
         f"{candidates} entries the phrase search found for the quote or part of it. "
-        f"{paraphrase} A shorter, exact part of the quote can be checked again."
+        f"{paraphrase}"
     )
 
 
@@ -460,7 +459,7 @@ def create_server(
         A page holds at most 20 entries, whatever the limit; page with offset=next_offset. total is how
         many entries match. To count, call with limit=1 and read total.
         A total of 0 means nothing matched: try a shorter phrase, check the topic
-        with list_topics, or ask search_hadiths_by_meaning for the idea in other words.
+        with list_topics.
         Give at least one of query, narrator_id, book or topic.
         """
         query = query if has_words(query) else None
@@ -486,44 +485,6 @@ def create_server(
             total=page["total"],
             offset=offset,
             next_offset=next_page_offset(offset, len(page["items"]), page["total"]),
-            results=[EntrySummary.model_validate(entry) for entry in page["items"]],
-        )
-
-    @tool("البحث في الأحاديث بالمعنى")
-    @capped
-    async def search_hadiths_by_meaning(
-        ctx: Context[AppContext],
-        query: Annotated[
-            str,
-            Field(
-                min_length=2,
-                max_length=500,
-                description=(
-                    "What the hadith is about, in Arabic: a topic, a sentence or a "
-                    "question («الصبر عند المصيبة»). Translate other languages first."
-                ),
-            ),
-        ],
-        limit: Annotated[int, Field(ge=1, le=20, description="Entries to return.")] = 10,
-    ) -> MeaningSearchResult:
-        """Find hadiths by meaning: the idea in other words, not the exact phrase.
-
-        Write the query in Arabic: the texts are Arabic, and when meaning search is
-        off (mode bm25) only Arabic words can match. Use search_hadiths instead for a
-        phrase as it appears in the text, or to filter by narrator, book or topic.
-        Results come best first, each with its hadith numbers, matn (cut at 800
-        characters when matn_truncated is true), citation and page_url; call get_hadith
-        for the whole matn and the chains.
-        """
-        page = await api_of(ctx).get_page(
-            "/api/v3/hadiths/by-meaning",
-            tool="search_hadiths_by_meaning",
-            q=query,
-            limit=limit,
-        )
-        return MeaningSearchResult(
-            mode=page["mode"],
-            note=page.get("note"),
             results=[EntrySummary.model_validate(entry) for entry in page["items"]],
         )
 
@@ -583,7 +544,7 @@ def create_server(
         Each match gives the words as the entry writes them (with diacritics), up to
         80 characters on each side, continues (the sentence goes on after the quote),
         and the entry's citation and page_url. found false means not letter for
-        letter: for a paraphrase, use search_hadiths_by_meaning.
+        letter: for a paraphrase, search_hadiths with a shorter, exact part.
         """
         quote = quotes.fold(text)[0]
         if not has_words(quote):

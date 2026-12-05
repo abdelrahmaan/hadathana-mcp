@@ -13,7 +13,6 @@ It reads the public Hadathna API (`https://api.hadathana.app`). No key, no accou
 | Tool | What it does |
 |---|---|
 | `search_hadiths` | Search by words in the text, narrator, book or topic; at most 20 entries a page, each with its `citation` and `page_url` |
-| `search_hadiths_by_meaning` | Search by meaning: the idea in other words; write the query in Arabic; at most 20 entries |
 | `get_hadith` | The whole entry for a hadith number: sanad, matn, tawabi, chains (each with a `summary` in words), its `citation` and its `page_url` |
 | `verify_quote` | Check that quoted words occur letter for letter in a hadith's sanad or matn, in one hadith (`number`) or the whole book; each match gives the entry's own wording, the text around it, whether the sentence goes on, `citation` and `page_url` |
 | `search_narrators` | Find a narrator's `narrator_id` by name; each result carries its `page_url` |
@@ -40,7 +39,7 @@ hadith `number`. It ignores diacritics, tatweel, hamza forms, ة/ه, ى/ي, punc
 spacing, and matches whole words only. Without `number` it finds candidates with the phrase
 search and reads up to 5 entries in full, so a call makes at most 8 API requests and
 returns at most 3 matches. `found: false` means not letter for letter; for a paraphrase,
-use `search_hadiths_by_meaning`.
+try `search_hadiths` with a shorter, exact part of the quote.
 
 A refused argument (a number out of range, a search with nothing to filter by) comes
 back as a sentence that says what to try instead, not as a validation dump.
@@ -57,7 +56,7 @@ It needs [uv](https://docs.astral.sh/uv/). `uvx` downloads and runs the one vers
 **Claude Code**
 
 ```bash
-claude mcp add hadathna -- uvx hadathana-mcp@0.2.0
+claude mcp add hadathna -- uvx hadathana-mcp@0.2.1
 ```
 
 **Claude Desktop, Cursor, VS Code** (the `mcpServers` block of the client's config)
@@ -65,7 +64,7 @@ claude mcp add hadathna -- uvx hadathana-mcp@0.2.0
 ```json
 {
   "mcpServers": {
-    "hadathna": { "command": "uvx", "args": ["hadathana-mcp@0.2.0"] }
+    "hadathna": { "command": "uvx", "args": ["hadathana-mcp@0.2.1"] }
   }
 }
 ```
@@ -75,7 +74,7 @@ claude mcp add hadathna -- uvx hadathana-mcp@0.2.0
 ```toml
 [mcp_servers.hadathna]
 command = "uvx"
-args = ["hadathana-mcp@0.2.0"]
+args = ["hadathana-mcp@0.2.1"]
 ```
 
 Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو أبو هريرة؟».
@@ -93,39 +92,8 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 
 ## Remote
 
-`https://mcp.hadathana.app/mcp` is a hosted Streamable HTTP copy: the same eight tools, no
-sign-in and no key. It is public and read-only, rate limited per client, and the
-container holds no secret — it reaches only the public API.
-
-**claude.ai** — Customize > Connectors > Add custom connector, URL
-`https://mcp.hadathana.app/mcp`, Authentication «No sign in».
-
-**Claude Code**
-
-```bash
-claude mcp add --transport http hadathna https://mcp.hadathana.app/mcp
-```
-
-**Cursor** (the `mcpServers` block of the client's config)
-
-```json
-{
-  "mcpServers": {
-    "hadathna": { "url": "https://mcp.hadathana.app/mcp" }
-  }
-}
-```
-
-**Codex**
-
-```bash
-codex mcp add hadathna --url https://mcp.hadathana.app/mcp
-```
-
-**ChatGPT** — on Business, Enterprise and Edu plans, add it as a custom MCP server with
-URL `https://mcp.hadathana.app/mcp` and **No authentication**.
-
-The same server runs on your machine over stdio, as installed above.
+The hosted endpoint `https://mcp.hadathana.app/mcp` is coming, and is not live yet.
+Until then, use the package, as installed above.
 
 ## Limits
 

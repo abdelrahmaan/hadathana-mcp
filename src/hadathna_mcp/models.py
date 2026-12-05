@@ -160,17 +160,6 @@ class EntrySummary(V3Model):
         return self
 
 
-class MeaningSearchResult(V3Model):
-    mode: str = Field(
-        description=(
-            "meaning: ranked by meaning (any language); bm25: by words only (meaning "
-            "search is off or over its monthly limit), so an Arabic query matters most."
-        )
-    )
-    note: str | None = Field(default=None, description="Why the mode is bm25, when it says.")
-    results: list[EntrySummary] = Field(description="Entries, best match first.")
-
-
 class HadithSearchResult(V3Model):
     total: int = Field(description="How many entries match, across all pages.")
     offset: int = Field(description="How many entries this page skipped.")

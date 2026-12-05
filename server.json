@@ -7,12 +7,12 @@
     "url": "https://github.com/abdelrahmaan/hadathana-mcp",
     "source": "github"
   },
-  "version": "0.2.0",
+  "version": "0.2.1",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "hadathana-mcp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "transport": {
         "type": "stdio"
       },
@@ -32,12 +32,6 @@
           "format": "string"
         }
       ]
-    }
-  ],
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://mcp.hadathana.app/mcp"
     }
   ],
   "websiteUrl": "https://www.hadathana.app"
