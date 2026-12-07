@@ -149,6 +149,12 @@ Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` a
 `X-MCP-Tool: <tool name>`, so the API can count calls per tool and version. Nothing
 else is sent: not your question, not the model's text, no identifier.
 
+The hosted endpoint (mcp.hadathana.app) also sends `X-MCP-Client-IP`, the address your
+request reached it from, so the API counts distinct readers instead of the one container
+they all arrive from. The API takes that header only from the hosted server's private
+network, keeps it as a salted hash that changes every day, and stores no address. The
+package run with `uvx` sends no such header: there the API sees your address directly.
+
 ## Source
 
 [github.com/abdelrahmaan/hadathana-mcp](https://github.com/abdelrahmaan/hadathana-mcp).

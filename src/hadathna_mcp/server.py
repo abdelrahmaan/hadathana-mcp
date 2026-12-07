@@ -27,7 +27,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import limits, quotes, serving
-from .api import HadathnaAPI, new_http_client, package_version
+from .api import READER_IP, HadathnaAPI, new_http_client, package_version
 from .models import (
     Biography,
     BiographySource,
@@ -816,6 +816,23 @@ def no_listening_stream(app: ASGIApp) -> ASGIApp:
     return guarded
 
 
+def with_reader_ip(app: ASGIApp) -> ASGIApp:
+    """Set READER_IP to the client's address (as Traefik leaves it) for each HTTP request,
+    so every API call that request makes names its reader."""
+
+    async def named(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await app(scope, receive, send)
+            return
+        token = READER_IP.set(limits.client_ip(scope))
+        try:
+            await app(scope, receive, send)
+        finally:
+            READER_IP.reset(token)
+
+    return named
+
+
 def http_app(
     server: MCPServer[Any],
     options: dict[str, Any],
@@ -828,7 +845,7 @@ def http_app(
     `clock` is the limit counter's time source; tests freeze it, production leaves it.
     """
     app_options = {key: value for key, value in options.items() if key != "port"}
-    app = no_listening_stream(server.streamable_http_app(**app_options))
+    app = with_reader_ip(no_listening_stream(server.streamable_http_app(**app_options)))
     return limits.wrap(
         app,
         stateless=bool(app_options.get("stateless_http")),
