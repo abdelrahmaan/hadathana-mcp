@@ -89,6 +89,8 @@ Then ask, for example: «ما هو حديث بدء الوحي؟» or «من هو
 | `HADATHNA_HTTP_PORT` | `8765` | Port for `--http`; `--port` wins over it |
 | `HADATHNA_ALLOWED_HOSTS` | the package's default | Host headers `--http` accepts, comma-separated, such as `mcp.hadathana.app,mcp-dev.hadathana.app` |
 | `HADATHNA_MAX_CONCURRENT` | `16` | Tool calls that may run at once; one that waits over 10 seconds for a slot is told to retry |
+| `POSTHOG_PROJECT_TOKEN` | unset | Send each tool call to [PostHog MCP analytics](https://posthog.com/docs/mcp-analytics). Unset, nothing is sent |
+| `POSTHOG_HOST` | `https://us.i.posthog.com` | The PostHog ingestion host for that project's region |
 
 ## Remote
 
@@ -148,6 +150,17 @@ per-user counters; the 300-a-minute ceiling still applies to them.
 Each call to the API carries two headers, `User-Agent: hadathna-mcp/<version>` and
 `X-MCP-Tool: <tool name>`, so the API can count calls per tool and version. Nothing
 else is sent: not your question, not the model's text, no identifier.
+
+The hosted endpoint (mcp.hadathana.app) also sends `X-MCP-Client-IP`, the address your
+request reached it from, so the API counts distinct readers instead of the one container
+they all arrive from. The API takes that header only from the hosted server's private
+network, keeps it as a salted hash that changes every day, and stores no address. The
+package run with `uvx` sends no such header: there the API sees your address directly.
+
+The hosted endpoint also sends each tool call to PostHog (its product analytics): the
+tool's name and arguments, how long it took, whether it failed and its error message, and
+the client's name, version and user agent. It sends no result and no reader address. The package run with `uvx` sends nothing to PostHog unless you set
+`POSTHOG_PROJECT_TOKEN` yourself.
 
 ## Source
 

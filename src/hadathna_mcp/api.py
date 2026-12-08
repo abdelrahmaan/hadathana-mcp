@@ -2,6 +2,7 @@
 
 import logging
 import os
+from contextvars import ContextVar
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -31,6 +32,13 @@ def package_version() -> str:
 USER_AGENT = f"hadathna-mcp/{package_version()}"
 
 
+# The reader's address on the hosted server, set per HTTP request (server.with_reader_ip).
+# Sent as X-MCP-Client-IP so the API counts readers, not this container; the API takes
+# the header only from its trusted private network. Unset over stdio: the API sees the
+# reader's own address there.
+READER_IP: ContextVar[str | None] = ContextVar("reader_ip", default=None)
+
+
 def api_url() -> str:
     """The API's base URL, from HADATHNA_API_URL, or the public API's."""
     return os.environ.get("HADATHNA_API_URL", DEFAULT_API_URL).rstrip("/")
@@ -50,6 +58,8 @@ class HadathnaAPI:
         """GET `path` for `tool` with the params that are not None; None on a 404."""
         sent = {key: value for key, value in params.items() if value is not None}
         headers = {"User-Agent": USER_AGENT, "X-MCP-Tool": tool}
+        if reader := READER_IP.get():
+            headers["X-MCP-Client-IP"] = reader
         try:
             response = await self._http.get(path, params=sent, headers=headers)
         except httpx.TransportError as error:

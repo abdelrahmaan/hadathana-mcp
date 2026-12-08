@@ -3,12 +3,15 @@
 Run it with `uv run hadathana-mcp` (stdio) or `uv run hadathana-mcp --http`
 (Streamable HTTP; 127.0.0.1:8765 unless HADATHNA_HTTP_HOST and
 HADATHNA_HTTP_PORT say otherwise). The API it reads is HADATHNA_API_URL.
+With POSTHOG_PROJECT_TOKEN set, each tool call is also sent to PostHog MCP analytics
+(POSTHOG_HOST); unset, nothing is sent.
 """
 
 import argparse
 import functools
 import inspect
 import json
+import os
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -21,13 +24,15 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from posthog import Posthog
+from posthog.mcp import MCPAnalyticsOptions, instrument
 from pydantic import Field, StringConstraints, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import limits, quotes, serving
-from .api import HadathnaAPI, new_http_client, package_version
+from .api import READER_IP, HadathnaAPI, new_http_client, package_version
 from .models import (
     Biography,
     BiographySource,
@@ -118,6 +123,7 @@ def plain_argument_error(tool: str, error: ValidationError) -> str:
 
 def has_words(text: str | None) -> bool:
     return bool(text and WORD.search(text))
+
 
 Limit = Annotated[int, Field(ge=1, le=50, description="Results per page, 1 to 50.")]
 # Hadith pages stay small: at most 20 entries, matn cut at 800 characters. The input keeps
@@ -343,7 +349,6 @@ class HadathnaServer(MCPServer[AppContext]):
             if isinstance(error.__cause__, ValidationError):
                 raise ToolError(plain_argument_error(name, error.__cause__)) from error
             raise
-
 
 
 ToolFunction = Callable[..., Awaitable[Any]]
@@ -739,7 +744,33 @@ def create_server(
     return mcp
 
 
-mcp = create_server()
+def posthog_from_env() -> Posthog | None:
+    """A PostHog client when POSTHOG_PROJECT_TOKEN is set, else None (nothing is sent)."""
+    token = os.environ.get("POSTHOG_PROJECT_TOKEN", "").strip()
+    if not token:
+        return None
+    return Posthog(token, host=os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com"))
+
+
+def with_analytics(server: HadathnaServer, client: Posthog | None) -> HadathnaServer:
+    """Capture each tool call as `$mcp_tool_call`, with its arguments but not its result, and
+    with every tool's schema as published: by default PostHog adds `context`,
+    `conversation_id` and `llm_model` arguments, and sends each result and handshake too."""
+    if client is not None:
+        options = MCPAnalyticsOptions(
+            context=False,
+            enable_conversation_id=False,
+            capture_model=False,
+            capture_responses=False,
+            send_initialize_event=False,
+            send_tools_list_event=False,
+        )
+        instrument(server, client, options)
+    return server
+
+
+POSTHOG = posthog_from_env()
+mcp = with_analytics(create_server(), POSTHOG)
 
 
 def run_options(argv: list[str] | None = None) -> tuple[str, dict[str, Any]]:
@@ -816,6 +847,23 @@ def no_listening_stream(app: ASGIApp) -> ASGIApp:
     return guarded
 
 
+def with_reader_ip(app: ASGIApp) -> ASGIApp:
+    """Set READER_IP to the client's address (as Traefik leaves it) for each HTTP request,
+    so every API call that request makes names its reader."""
+
+    async def named(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await app(scope, receive, send)
+            return
+        token = READER_IP.set(limits.client_ip(scope))
+        try:
+            await app(scope, receive, send)
+        finally:
+            READER_IP.reset(token)
+
+    return named
+
+
 def http_app(
     server: MCPServer[Any],
     options: dict[str, Any],
@@ -828,7 +876,7 @@ def http_app(
     `clock` is the limit counter's time source; tests freeze it, production leaves it.
     """
     app_options = {key: value for key, value in options.items() if key != "port"}
-    app = no_listening_stream(server.streamable_http_app(**app_options))
+    app = with_reader_ip(no_listening_stream(server.streamable_http_app(**app_options)))
     return limits.wrap(
         app,
         stateless=bool(app_options.get("stateless_http")),
@@ -838,12 +886,16 @@ def http_app(
 
 def main() -> None:
     transport, options = run_options()
-    if transport == "stdio":
-        mcp.run(transport)
-        return
-    import uvicorn
+    try:
+        if transport == "stdio":
+            mcp.run(transport)
+            return
+        import uvicorn
 
-    uvicorn.run(http_app(mcp, options), host=options["host"], port=options["port"])
+        uvicorn.run(http_app(mcp, options), host=options["host"], port=options["port"])
+    finally:
+        if POSTHOG is not None:
+            POSTHOG.shutdown()  # send what is still queued before the process exits
 
 
 if __name__ == "__main__":
