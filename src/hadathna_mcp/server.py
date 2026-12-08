@@ -3,12 +3,15 @@
 Run it with `uv run hadathana-mcp` (stdio) or `uv run hadathana-mcp --http`
 (Streamable HTTP; 127.0.0.1:8765 unless HADATHNA_HTTP_HOST and
 HADATHNA_HTTP_PORT say otherwise). The API it reads is HADATHNA_API_URL.
+With POSTHOG_PROJECT_TOKEN set, each tool call is also sent to PostHog MCP analytics
+(POSTHOG_HOST); unset, nothing is sent.
 """
 
 import argparse
 import functools
 import inspect
 import json
+import os
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -21,6 +24,8 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from posthog import Posthog
+from posthog.mcp import MCPAnalyticsOptions, instrument
 from pydantic import Field, StringConstraints, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -118,6 +123,7 @@ def plain_argument_error(tool: str, error: ValidationError) -> str:
 
 def has_words(text: str | None) -> bool:
     return bool(text and WORD.search(text))
+
 
 Limit = Annotated[int, Field(ge=1, le=50, description="Results per page, 1 to 50.")]
 # Hadith pages stay small: at most 20 entries, matn cut at 800 characters. The input keeps
@@ -343,7 +349,6 @@ class HadathnaServer(MCPServer[AppContext]):
             if isinstance(error.__cause__, ValidationError):
                 raise ToolError(plain_argument_error(name, error.__cause__)) from error
             raise
-
 
 
 ToolFunction = Callable[..., Awaitable[Any]]
@@ -739,7 +744,25 @@ def create_server(
     return mcp
 
 
-mcp = create_server()
+def posthog_from_env() -> Posthog | None:
+    """A PostHog client when POSTHOG_PROJECT_TOKEN is set, else None (nothing is sent)."""
+    token = os.environ.get("POSTHOG_PROJECT_TOKEN", "").strip()
+    if not token:
+        return None
+    return Posthog(token, host=os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com"))
+
+
+def with_analytics(server: HadathnaServer, client: Posthog | None) -> HadathnaServer:
+    """Capture each tool call as `$mcp_tool_call`, with every tool's schema as published:
+    by default PostHog adds `context`, `conversation_id` and `llm_model` arguments."""
+    if client is not None:
+        options = MCPAnalyticsOptions(context=False, enable_conversation_id=False, capture_model=False)
+        instrument(server, client, options)
+    return server
+
+
+POSTHOG = posthog_from_env()
+mcp = with_analytics(create_server(), POSTHOG)
 
 
 def run_options(argv: list[str] | None = None) -> tuple[str, dict[str, Any]]:
@@ -855,12 +878,16 @@ def http_app(
 
 def main() -> None:
     transport, options = run_options()
-    if transport == "stdio":
-        mcp.run(transport)
-        return
-    import uvicorn
+    try:
+        if transport == "stdio":
+            mcp.run(transport)
+            return
+        import uvicorn
 
-    uvicorn.run(http_app(mcp, options), host=options["host"], port=options["port"])
+        uvicorn.run(http_app(mcp, options), host=options["host"], port=options["port"])
+    finally:
+        if POSTHOG is not None:
+            POSTHOG.shutdown()  # send what is still queued before the process exits
 
 
 if __name__ == "__main__":

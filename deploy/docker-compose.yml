@@ -1,11 +1,11 @@
 # The hosted MCP endpoint: one container, behind the Traefik that already runs on
 # this VPS, on Traefik's own network. One file for both environments:
 #
-#   docker compose -p hadathna-mcp-dev  --env-file deploy/dev.env  -f deploy/docker-compose.yml up -d
-#   docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -f deploy/docker-compose.yml up -d
+#   docker compose -p hadathna-mcp-dev  --env-file deploy/dev.env --env-file deploy/posthog.env -f deploy/docker-compose.yml up -d
+#   docker compose -p hadathna-mcp-prod --env-file deploy/prod.env --env-file deploy/posthog.env -f deploy/docker-compose.yml up -d
 #
-# Nothing here is a secret: the server holds no key and reaches only the public API
-# over HTTPS, so both env files are committed.
+# Nothing in dev.env or prod.env is a secret, so both are committed. deploy/posthog.env
+# (gitignored, must exist even if empty) holds POSTHOG_PROJECT_TOKEN and POSTHOG_HOST.
 
 services:
   hadathna-mcp:
@@ -26,6 +26,10 @@ services:
       MCP_SESSION_PER_DAY: ${MCP_SESSION_PER_DAY:-5000}
       MCP_LIMITS_ENABLED: ${MCP_LIMITS_ENABLED:-true}
       MCP_LIMITS_EXEMPT_CIDRS: ${MCP_LIMITS_EXEMPT_CIDRS:-}
+      # PostHog MCP analytics. The token lives in deploy/posthog.env on the VPS (gitignored),
+      # passed as a second --env-file; unset, the server sends nothing to PostHog.
+      POSTHOG_PROJECT_TOKEN: ${POSTHOG_PROJECT_TOKEN:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
 
     # No ports: Traefik reaches the container by name over the shared network.
     networks:

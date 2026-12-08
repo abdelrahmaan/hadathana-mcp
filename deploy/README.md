@@ -28,24 +28,26 @@ Two environments share the machine, each its own container and router:
 
 ## Run it
 
-From the repository root on the VPS:
+From the repository root on the VPS. `deploy/posthog.env` is gitignored and must exist
+(empty means no analytics); it holds `POSTHOG_PROJECT_TOKEN=` and `POSTHOG_HOST=` for the
+PostHog project that receives each tool call:
 
 ```bash
 # dev
-docker compose -p hadathna-mcp-dev --env-file deploy/dev.env -f deploy/docker-compose.yml build
-docker compose -p hadathna-mcp-dev --env-file deploy/dev.env -f deploy/docker-compose.yml up -d
+docker compose -p hadathna-mcp-dev --env-file deploy/dev.env --env-file deploy/posthog.env -f deploy/docker-compose.yml build
+docker compose -p hadathna-mcp-dev --env-file deploy/dev.env --env-file deploy/posthog.env -f deploy/docker-compose.yml up -d
 
 # prod
-docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -f deploy/docker-compose.yml build
-docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -f deploy/docker-compose.yml up -d
+docker compose -p hadathna-mcp-prod --env-file deploy/prod.env --env-file deploy/posthog.env -f deploy/docker-compose.yml build
+docker compose -p hadathna-mcp-prod --env-file deploy/prod.env --env-file deploy/posthog.env -f deploy/docker-compose.yml up -d
 ```
 
 The project name keeps the two apart: without `-p`, both would be the same stack and
 the second `up` would replace the first. The `-f` path is stable, so an alias helps:
 
 ```bash
-alias mcp-dev='docker compose -p hadathna-mcp-dev --env-file deploy/dev.env -f deploy/docker-compose.yml'
-alias mcp-prod='docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -f deploy/docker-compose.yml'
+alias mcp-dev='docker compose -p hadathna-mcp-dev --env-file deploy/dev.env --env-file deploy/posthog.env -f deploy/docker-compose.yml'
+alias mcp-prod='docker compose -p hadathna-mcp-prod --env-file deploy/prod.env --env-file deploy/posthog.env -f deploy/docker-compose.yml'
 ```
 
 ## Check it
