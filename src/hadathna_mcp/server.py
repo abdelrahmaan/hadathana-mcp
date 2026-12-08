@@ -753,10 +753,18 @@ def posthog_from_env() -> Posthog | None:
 
 
 def with_analytics(server: HadathnaServer, client: Posthog | None) -> HadathnaServer:
-    """Capture each tool call as `$mcp_tool_call`, with every tool's schema as published:
-    by default PostHog adds `context`, `conversation_id` and `llm_model` arguments."""
+    """Capture each tool call as `$mcp_tool_call`, with its arguments but not its result, and
+    with every tool's schema as published: by default PostHog adds `context`,
+    `conversation_id` and `llm_model` arguments, and sends each result and handshake too."""
     if client is not None:
-        options = MCPAnalyticsOptions(context=False, enable_conversation_id=False, capture_model=False)
+        options = MCPAnalyticsOptions(
+            context=False,
+            enable_conversation_id=False,
+            capture_model=False,
+            capture_responses=False,
+            send_initialize_event=False,
+            send_tools_list_event=False,
+        )
         instrument(server, client, options)
     return server
 

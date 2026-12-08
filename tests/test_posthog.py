@@ -36,8 +36,10 @@ async def test_analytics_keeps_every_tool_schema():
 
 async def test_a_tool_call_is_captured(monkeypatch):
     client = offline_posthog()
-    events: list[str] = []
-    monkeypatch.setattr(client, "capture", lambda event, **_: events.append(event))
+    events: dict[str, dict] = {}
+    monkeypatch.setattr(
+        client, "capture", lambda event, **kw: events.setdefault(event, kw.get("properties", {}))
+    )
     http = httpx.AsyncClient(
         transport=httpx.MockTransport(answer), base_url="http://api.test"
     )
@@ -46,4 +48,7 @@ async def test_a_tool_call_is_captured(monkeypatch):
         result = await session.call_tool("list_topics", {})
 
     assert not result.is_error
-    assert "$mcp_tool_call" in events
+    assert list(events) == ["$mcp_tool_call"]
+    captured = events["$mcp_tool_call"]
+    assert "$mcp_parameters" in captured
+    assert "$mcp_response" not in captured

@@ -158,8 +158,8 @@ network, keeps it as a salted hash that changes every day, and stores no address
 package run with `uvx` sends no such header: there the API sees your address directly.
 
 The hosted endpoint also sends each tool call to PostHog (its product analytics): the
-tool's name and arguments, how long it took, whether it failed, and the client's name and
-version. The package run with `uvx` sends nothing to PostHog unless you set
+tool's name and arguments, how long it took, whether it failed and its error message, and
+the client's name, version and user agent. It sends no result and no reader address. The package run with `uvx` sends nothing to PostHog unless you set
 `POSTHOG_PROJECT_TOKEN` yourself.
 
 ## Source
