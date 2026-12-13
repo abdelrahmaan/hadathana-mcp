@@ -60,20 +60,26 @@ class HadathnaAPI:
         self._http = http
         self.mode = mode or corpus.mode()
 
-    async def get(self, path: str, *, tool: str, **params: Any) -> dict[str, Any] | None:
-        """GET `path` for `tool` with the params that are not None; None on a 404."""
+    async def _send(
+        self, path: str, *, tool: str, params: dict[str, Any]
+    ) -> httpx.Response:
+        """GET `path` with the params that are not None, naming the tool and the reader."""
         sent = {key: value for key, value in params.items() if value is not None}
         headers = {"User-Agent": user_agent(self.mode), "X-MCP-Tool": tool}
         if reader := READER_IP.get():
             headers["X-MCP-Client-IP"] = reader
         try:
-            response = await self._http.get(path, params=sent, headers=headers)
+            return await self._http.get(path, params=sent, headers=headers)
         except httpx.TransportError as error:
             # The address and the error stay in the server's log; the model reads why not.
             logger.warning(
                 "api unreachable: %s %s (%s)", self._http.base_url, path, type(error).__name__
             )
             raise ToolError(UNAVAILABLE) from error
+
+    async def get(self, path: str, *, tool: str, **params: Any) -> dict[str, Any] | None:
+        """GET `path` for `tool` with the params that are not None; None on a 404."""
+        response = await self._send(path, tool=tool, params=params)
         if response.status_code == 404:
             return None
         if response.status_code >= 500:
@@ -85,6 +91,25 @@ class HadathnaAPI:
                 f"{_detail(response)}."
             )
         return response.json()
+
+    async def read(self, path: str, *, tool: str, **params: Any) -> dict[str, Any]:
+        """GET a /api/v4 route: every failure carries the API's own sentence.
+
+        A 404 on the nine books is a fact about the data — "no hadith carries number
+        … in …" — never an absence to hide, so its `detail` reaches the model the way
+        a 422's does (spec 013 §Errors). A 503 keeps the API's reason after the retry
+        line, and a body that is not JSON is the address's problem, not the model's.
+        """
+        response = await self._send(path, tool=tool, params=params)
+        if response.is_error:
+            raise ToolError(_refusal(response, path))
+        try:
+            return response.json()
+        except ValueError:
+            logger.error(
+                "the API at %s answered %s without JSON", self._http.base_url, path
+            )
+            raise ToolError(UNAVAILABLE) from None
 
     async def get_page(self, path: str, *, tool: str, **params: Any) -> dict[str, Any]:
         """GET a list route, which always exists: a 404 means the API is the wrong one."""
@@ -99,12 +124,23 @@ class HadathnaAPI:
         return page
 
 
-def _detail(response: httpx.Response) -> str:
-    """The API's own reason (FastAPI's `detail`), when it gave one.
+def _refusal(response: httpx.Response, path: str) -> str:
+    """A failed /api/v4 read, in the API's own words where it gave any.
 
-    Most errors carry a string. A 422 carries a list, whose items read
-    "field: reason", joined by "; ".
+    A 503 keeps its reason after the retry line; a 404 and a 422 read as the status
+    and the API's sentence about the request, which is the one the model acts on.
     """
+    if response.status_code >= 500:
+        reason = _reason(response)
+        return UNAVAILABLE + (f" ({reason})" if reason else "")
+    return (
+        f"The Hadathna API answered {response.status_code} for {path}"
+        f"{_detail(response)}."
+    )
+
+
+def _reason(response: httpx.Response) -> str:
+    """The API's own reason from its `detail`, without its closing full stop."""
     try:
         detail = response.json().get("detail")
     except (ValueError, AttributeError):
@@ -115,7 +151,17 @@ def _detail(response: httpx.Response) -> str:
         text = "; ".join(_validation_item(item) for item in detail)
     else:
         return ""
-    return f": {text.rstrip('.')}" if text else ""
+    return text.rstrip(".")
+
+
+def _detail(response: httpx.Response) -> str:
+    """The API's own reason (FastAPI's `detail`), when it gave one.
+
+    Most errors carry a string. A 422 carries a list, whose items read
+    "field: reason", joined by "; ".
+    """
+    reason = _reason(response)
+    return f": {reason}" if reason else ""
 
 
 def _validation_item(item: Any) -> str:

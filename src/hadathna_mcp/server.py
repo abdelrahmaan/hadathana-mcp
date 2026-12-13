@@ -1,7 +1,8 @@
 """The Hadathna MCP server: read-only tools over Sahih al-Bukhari, or over the nine books.
 
 HADATHNA_CORPUS names the corpus: `bukhari` (the default: this server exactly as 0.2.2
-published it) or `nine` (the nine books over /api/v4; its tools arrive in T11).
+published it) or `nine` (the nine books over /api/v4, with their own six tools and
+their own models).
 
 Run it with `uv run hadathana-mcp` (stdio) or `uv run hadathana-mcp --http`
 (Streamable HTTP; 127.0.0.1:8765 unless HADATHNA_HTTP_HOST and
@@ -18,7 +19,7 @@ import logging
 import os
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -35,7 +36,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import corpus, limits, quotes, serving
+from . import corpus, limits, models_nine, quotes, serving
 from .api import READER_IP, HadathnaAPI, new_http_client, package_version
 from .models import (
     Biography,
@@ -120,14 +121,35 @@ ARGUMENT_HINTS = {
     "get_narrator_biography": "Find the id with search_narrators(name=...).",
 }
 
+# The nine mode's hints: a number names no hadith alone, and a collection is a list.
+NINE_ARGUMENT_HINTS = {
+    "search_hadiths": (
+        "collection is a list of book ids 1 to 9, such as [2]; limit runs 1 to 50, and "
+        "a page is paged with offset=next_offset."
+    ),
+    "get_hadith": (
+        "Pass id (a uid this server returned, such as h:1234.0) or number with the "
+        "collection it belongs to; a number alone names no hadith."
+    ),
+    "verify_quote": (
+        "Pass text as the quoted words, 2 to 300 characters; a number needs its "
+        "collection, or pass id (a uid this server returned)."
+    ),
+    "search_narrators": "Pass name as part of the narrator's name; limit runs 1 to 50.",
+    "get_narrator": "narrator_id is an n:<id> from search_narrators.",
+    "get_narrator_biography": "narrator_id is an n:<id> from search_narrators.",
+}
 
-def plain_argument_error(tool: str, error: ValidationError) -> str:
+
+def plain_argument_error(
+    tool: str, error: ValidationError, hints: Mapping[str, str] = ARGUMENT_HINTS
+) -> str:
     """The schema's refusal in a sentence per argument, with what to try instead."""
     problems = "; ".join(
         f"{'.'.join(str(part) for part in item['loc']) or 'arguments'}: {item['msg']}"
         for item in error.errors(include_url=False)
     )
-    hint = ARGUMENT_HINTS.get(tool, "Check the tool's input schema.")
+    hint = hints.get(tool, "Check the tool's input schema.")
     return f"Invalid arguments for {tool} — {problems}. {hint}"
 
 
@@ -139,6 +161,10 @@ Limit = Annotated[int, Field(ge=1, le=50, description="Results per page, 1 to 50
 # Hadith pages stay small: at most 20 entries, matn cut at 800 characters. The input keeps
 # 1 to 50 (clients cached that schema); a larger limit returns 20.
 HADITH_PAGE_MAX = 20
+
+# One of the nine books, as a search filter: the bound travels in the item's own type,
+# as it does on the API (`app/routers/v4.py`).
+BookId = Annotated[int, Field(ge=1, le=9)]
 
 Offset = Annotated[
     int,
@@ -350,15 +376,50 @@ class HadathnaServer(MCPServer[AppContext]):
 
     The SDK passes pydantic's report through as it is: «1 validation error for
     get_hadithArguments … https://errors.pydantic.dev/…». The model reads this instead.
+
+    Nine mode also refuses an argument its schema does not name. The SDK builds the
+    argument model with `extra="ignore"`, so an old `topic=` would be dropped and the
+    call answered as if it had applied (spec 013 §Rules for both phases); here the
+    model is told the argument does not exist. Al-Bukhari keeps 0.2.2's behaviour.
     """
 
+    argument_hints: Mapping[str, str] = ARGUMENT_HINTS
+    refuse_unknown_arguments = False
+
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        if self.refuse_unknown_arguments:
+            refused = unknown_argument(name, self._tool_manager.get_tool(name), arguments)
+            if refused is not None:
+                raise ToolError(refused)
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as error:
             if isinstance(error.__cause__, ValidationError):
-                raise ToolError(plain_argument_error(name, error.__cause__)) from error
+                raise ToolError(
+                    plain_argument_error(name, error.__cause__, self.argument_hints)
+                ) from error
             raise
+
+
+def unknown_argument(name: str, tool: Any, arguments: Mapping[str, Any]) -> str | None:
+    """The sentence for an argument the tool's schema does not name, or None.
+
+    The published schema is the source: a name the client cached from an older
+    release (`topic`, say) is not in it, and a call that carries it names something
+    this corpus does not have.
+    """
+    if tool is None:
+        return None
+    known = set((getattr(tool, "parameters", None) or {}).get("properties") or {})
+    unknown = sorted(set(arguments) - known)
+    if not unknown:
+        return None
+    named = ", ".join(f"«{one}»" for one in unknown)
+    allowed = ", ".join(sorted(known))
+    return (
+        f"{name} has no argument named {named}. Its arguments are: {allowed}. "
+        "An argument this server does not name is refused, never ignored."
+    )
 
 
 ToolFunction = Callable[..., Awaitable[Any]]
@@ -379,6 +440,34 @@ def capped(func: ToolFunction) -> ToolFunction:
     return wrapper
 
 
+def api_of(ctx: Context[AppContext]) -> HadathnaAPI:
+    """The API client of the call's server, from the lifespan context."""
+    return ctx.request_context.lifespan_context.api
+
+
+def publish(mcp: MCPServer[Any], title: str) -> Callable[[ToolFunction], ToolFunction]:
+    """Publish a tool read-only under an Arabic title, its docstring dedented.
+
+    Both corpora publish through here, so a tool of either mode is annotated and
+    described the same way; which tools exist is the mode's own business.
+    """
+
+    def register(func: ToolFunction) -> ToolFunction:
+        annotations = ToolAnnotations(
+            title=title,
+            read_only_hint=True,
+            idempotent_hint=True,
+            open_world_hint=False,
+        )
+        return mcp.tool(
+            title=title,
+            description=inspect.cleandoc(func.__doc__ or ""),
+            annotations=annotations,
+        )(func)
+
+    return register
+
+
 async def probe_build(api: HadathnaAPI) -> str | None:
     """GET /api/v4/collections once: the build_id it names, or None when it failed.
 
@@ -397,6 +486,539 @@ async def probe_build(api: HadathnaAPI) -> str | None:
         return None
     logger.info("nine mode: %s ready, build_id=%s", PROBE_PATH, build_id)
     return str(build_id)
+
+
+# --- the nine books over /api/v4 (013 T11) ----------------------------------
+
+# An id this server hands out and takes back: a narrator is `n:<id>`, a unit is
+# `h:<main_id>.<k>` or `r:<main_id>.<isnad_id>` — the API's own shapes
+# (`app/routers/v4.py`). A value of any other shape is refused before any call, so the
+# model reads where ids come from instead of a 422 about a path.
+NARRATOR_ID_PATTERN = re.compile(r"^n:[0-9]+$")
+UNIT_ID_PATTERN = re.compile(r"^(h|r):[0-9]+\.[0-9]+$")
+
+NOTHING_TO_SEARCH = (
+    "Give at least one of query, narrator_id or book: a collection alone names no "
+    "units, and with none the search filters nothing. A query needs words, not only "
+    "spaces or punctuation."
+)
+# Built from the one table, so the refusal names the same ids the API and the notes do.
+BOOK_LIST = ", ".join(
+    f"{book_id} {name}" for book_id, name in models_nine.COLLECTIONS.items()
+)
+NUMBER_NEEDS_COLLECTION = (
+    "number needs its collection: the nine books each number their own hadiths, so a "
+    f"number alone names no hadith. Pass collection by id — {BOOK_LIST} — or find the "
+    "hadith with search_hadiths and pass its id."
+)
+
+
+def narrator_uid(value: str) -> str:
+    """An `n:<id>` as given, or a ToolError naming the tool that hands one out."""
+    text = value.strip()
+    if NARRATOR_ID_PATTERN.match(text) is None:
+        raise ToolError(
+            f"narrator_id is «n:<id>», the id search_narrators returns on this "
+            f"server; «{value}» is not one."
+        )
+    return text
+
+
+def hadith_uid(value: str) -> str:
+    """An `h:` or `r:` uid as given, or a ToolError saying what one looks like."""
+    text = value.strip()
+    if UNIT_ID_PATTERN.match(text) is None:
+        raise ToolError(
+            f"id is a uid this server returned, such as h:1234.0 or r:1234.2; "
+            f"«{value}» is not one. Search the hadith first: search_hadiths returns "
+            "each result's uid."
+        )
+    return text
+
+
+def nine_number_note(kitabs: list[str], collection_name: str, number: int) -> str:
+    """What a number that falls in several kitabs asks for, in one sentence."""
+    names = ", ".join(f"«{kitab}»" for kitab in kitabs)
+    return (
+        f"Number {number} in {collection_name} falls in more than one kitab: {names}. "
+        "A number alone names no unit there: search one kitab with "
+        f"search_hadiths(book=«{kitabs[0]}»), then pass the uid you want to "
+        "get_hadith(id=...)."
+    )
+
+
+def nine_scope_words(scope: Mapping[str, Any]) -> str:
+    """What a verify searched, in words, from the API's own scope object.
+
+    The route's scope is the collections it searched, plus the uid or the number when
+    the caller gave one; a key this server does not know is printed as it is, so
+    nothing the API records is lost between it and the model.
+    """
+    parts: list[str] = []
+    collections = scope.get("collections")
+    if isinstance(collections, list) and collections:
+        ids = [one for one in collections if isinstance(one, int)]
+        if set(ids) == set(models_nine.COLLECTIONS):
+            parts.append("all nine books")
+        elif ids:
+            parts.append(", ".join(models_nine.book_name(one) for one in ids))
+    elif isinstance(scope.get("collection"), int):
+        parts.append(models_nine.book_name(scope["collection"]))
+    if isinstance(scope.get("number"), int):
+        parts.append(f"number {scope['number']}")
+    if isinstance(scope.get("uid"), str):
+        parts.append(f"the unit {scope['uid']}")
+    for key, value in scope.items():
+        if key in {"collections", "collection", "number", "uid"}:
+            continue
+        if value in (None, "", []):
+            continue
+        parts.append(f"{key} {value}")
+    return ", ".join(parts) or "the scope the API reports"
+
+
+def nine_quote_note(count: int, scope: Mapping[str, Any], build_id: str) -> str:
+    """What a verify_quote result means, and what it searched, in a sentence or two."""
+    searched = nine_scope_words(scope)
+    build = f" (build {build_id})" if build_id else ""
+    if count:
+        return (
+            f"Found letter for letter in {count} place(s), searched {searched}{build}. "
+            "Cite each match by its citation and its uid; a match in a reconstructed "
+            "section is a rebuilt text, never the printed book's words."
+        )
+    return (
+        f"Not found letter for letter in {searched}{build}. That is not an absence: "
+        "the words may be a paraphrase or another wording, and search_hadiths finds a "
+        "hadith by a shorter, exact part of them."
+    )
+
+
+def add_nine_tools(mcp: HadathnaServer) -> None:
+    """Register the six nine-mode tools over /api/v4 (spec 013 §Phase 1).
+
+    Every read is `HadathnaAPI.read`, so a 404's sentence about the data and a 503's
+    reason reach the model; every reply is a `models_nine` class, so no shape carries a
+    URL; and every id this server prints (`n:`, `h:`, `r:`) is one its other tools take
+    back. A number travels with its collection, because the nine books number their own
+    hadiths each in its own way.
+    """
+    tool = functools.partial(publish, mcp)
+
+    @tool("البحث في نصوص الأحاديث")
+    @capped
+    async def search_hadiths(
+        ctx: Context[AppContext],
+        query: Annotated[
+            str | None,
+            Field(
+                max_length=QUERY_MAX,
+                description=(
+                    "An exact phrase from the matn, matched as one whole phrase in the "
+                    "order you write it — never word by word, never ranked. Diacritics, "
+                    "hamza forms and the punctuation between words do not matter. "
+                    "Leave it out to list a narrator's or a kitab's hadiths."
+                ),
+            ),
+        ] = None,
+        collection: Annotated[
+            list[BookId] | None,
+            Field(
+                description=(
+                    "The books to search, by id: 1 صحيح البخاري, 2 صحيح مسلم, 3 سنن أبي "
+                    "داود, 4 جامع الترمذي, 5 سنن النسائي, 6 سنن ابن ماجه, 7 الموطأ, "
+                    "8 مسند أحمد, 9 مسند الدارمي. Repeat for several, such as [1, 2]; "
+                    "with none, the search covers all nine."
+                )
+            ),
+        ] = None,
+        narrator_id: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Only hadiths with this narrator in a chain: an n:<id> from "
+                    "search_narrators on this server, never a bare number."
+                )
+            ),
+        ] = None,
+        book: Annotated[
+            str | None,
+            Field(description="A kitab by name, such as الصوم or كتاب الإمارة."),
+        ] = None,
+        limit: Limit = 10,
+        offset: Offset = 0,
+    ) -> models_nine.HadithSearchResult:
+        """Search the nine books' hadiths by an exact phrase, a narrator, a collection or a kitab.
+
+        The search is an exact phrase, matched in the matn as one whole phrase — never
+        word by word, and never ranked — and the results come in collection order (1
+        to 9), then the paragraph's, then the unit's. collection keeps the books you
+        name; with none, the search covers all nine. Filters combine (AND), and a
+        narrator or a kitab without a phrase lists what it reaches on its own.
+
+        Each result is one unit: its uid, its book and kitab, its matn (cut at 800
+        characters when matn_truncated is true; call get_hadith with its id for the
+        whole text), and its numbers, each with the citation the data prints. Cite a
+        hadith by that citation, word for word, and by its uid; there is no page to link.
+
+        A page holds 1 to 50 results; page with offset=next_offset, and null means the
+        last page. To count, pass limit=1 and read total. A total of 0 means the exact
+        phrase is not in the books: it is not evidence that the subject is absent.
+        """
+        phrase = query if has_words(query) else None
+        kitab = book if has_words(book) else None
+        narrator = narrator_uid(narrator_id) if narrator_id is not None else None
+        if phrase is None and narrator is None and kitab is None:
+            raise ToolError(NOTHING_TO_SEARCH)
+        page = await api_of(ctx).read(
+            "/api/v4/hadiths",
+            tool="search_hadiths",
+            contains=phrase,
+            collection=collection,
+            narrator=narrator,
+            kitab=kitab,
+            limit=limit,
+            offset=offset,
+        )
+        return models_nine.HadithSearchResult(
+            total=page["total"],
+            offset=offset,
+            next_offset=page.get("next_offset"),
+            results=[
+                models_nine.UnitSummary.model_validate(item)
+                for item in page.get("items") or []
+            ],
+        )
+
+    @tool("حديث برقمه")
+    @capped
+    async def get_hadith(
+        ctx: Context[AppContext],
+        number: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "The book's own printed number; pass the collection it belongs to "
+                    "as well, because a number alone names no hadith."
+                ),
+            ),
+        ] = None,
+        collection: Annotated[
+            BookId | None,
+            Field(
+                description=(
+                    "The book the number is printed in, by id (1 to 9): the nine books "
+                    "number their hadiths each in its own way."
+                )
+            ),
+        ] = None,
+        id: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "A uid this server returned, such as h:1234.0 or r:1234.2; pass it "
+                    "alone instead of a number."
+                )
+            ),
+        ] = None,
+    ) -> models_nine.HadithUnits:
+        """Get one hadith whole: its printed text, its numbers with the data's citation, and its chains.
+
+        Pass id, a uid this server returned (from search_hadiths), or number with the
+        collection it belongs to — a number alone names no hadith, and the nine books'
+        numbers do not agree with other sites' numbers. Never carry a number from
+        elsewhere.
+
+        Each unit carries its sections in print order (a reconstructed text is rebuilt,
+        never the book's own words), its numbers with the citation the data prints, and
+        its routes with each link's name — a placeholder position carries a label and
+        no id. A route's uid (r:…) reads the hadith it is in.
+
+        A Malik number that falls in several kitabs answers no units and lists the
+        kitabs: search one kitab with search_hadiths(book=«…»), take the uid you want,
+        and read it with get_hadith(id=…).
+        """
+        if id is not None and (number is not None or collection is not None):
+            raise ToolError(
+                "Pass either id, or number with its collection — not both: id names one "
+                "unit exactly, and a number names every unit that carries it in that book."
+            )
+        if id is None and number is None:
+            raise ToolError(
+                "Pass id, the uid of a hadith this server returned, or number with the "
+                "collection it belongs to."
+            )
+        if number is not None and collection is None:
+            raise ToolError(NUMBER_NEEDS_COLLECTION)
+        api = api_of(ctx)
+        if id is not None:
+            data = await api.read(
+                f"/api/v4/hadiths/{hadith_uid(id)}", tool="get_hadith"
+            )
+            return models_nine.HadithUnits(
+                units=[
+                    models_nine.Unit.model_validate(unit)
+                    for unit in data.get("units") or []
+                ]
+            )
+        data = await api.read(
+            f"/api/v4/collections/{collection}/hadiths/{number}", tool="get_hadith"
+        )
+        kitabs = [str(one) for one in data.get("kitabs") or []]
+        name = str(data.get("collection_name") or "")
+        return models_nine.HadithUnits(
+            units=[
+                models_nine.Unit.model_validate(unit)
+                for unit in data.get("units") or []
+            ],
+            collection=data.get("collection", collection),
+            collection_name=name,
+            number=data.get("number", number),
+            kitabs=kitabs,
+            note=nine_number_note(kitabs, name, int(number)) if kitabs else "",
+        )
+
+    @tool("التحقق من نص منقول")
+    @capped
+    async def verify_quote(
+        ctx: Context[AppContext],
+        text: Quote,
+        number: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "A number to check the quote against; pass the collection it "
+                    "belongs to as well, because a number alone names no hadith."
+                ),
+            ),
+        ] = None,
+        collection: Annotated[
+            BookId | None,
+            Field(
+                description=(
+                    "The book to search, by id (1 to 9); with a number, the book the "
+                    "number is printed in."
+                )
+            ),
+        ] = None,
+        id: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "A uid this server returned, such as h:1234.0: check that unit "
+                    "alone."
+                )
+            ),
+        ] = None,
+    ) -> models_nine.QuoteCheck:
+        """Check that words quoted as a hadith occur in the nine books, letter for letter.
+
+        The comparison is exact: diacritics, hamza forms, ة/ه, ى/ي, punctuation and
+        spacing do not matter; the letters and their order do. text is the quoted
+        words, 2 to 300 characters.
+
+        Narrow the search with id, a uid this server returned, or with collection (and
+        number when you have one) — a number needs its collection. With none of them,
+        every collection is searched.
+
+        Each match names the unit's uid, its book, the section the words are in, and
+        the data's citations. found false is not an absence: note says what was
+        searched — the collections, read from the reply's scope — and the build_id; the
+        words may be a paraphrase, and search_hadiths finds a shorter, exact part.
+        """
+        if not has_words(quotes.fold(text)[0]):
+            raise ToolError(
+                "text needs words: the quoted Arabic words, such as «إنما الأعمال "
+                "بالنيات», not only punctuation or spaces."
+            )
+        if id is not None and (number is not None or collection is not None):
+            raise ToolError(
+                "Pass either id, or collection (with number when you have one) — not "
+                "both: id names one unit exactly, and a collection narrows a search."
+            )
+        if number is not None and collection is None:
+            raise ToolError(NUMBER_NEEDS_COLLECTION)
+        data = await api_of(ctx).read(
+            "/api/v4/quotes/verify",
+            tool="verify_quote",
+            text=text,
+            uid=hadith_uid(id) if id is not None else None,
+            collection=collection,
+            number=number,
+        )
+        matches = [
+            models_nine.QuoteMatch.model_validate(match)
+            for match in data.get("matches") or []
+        ]
+        scope = dict(data.get("scope") or {})
+        build_id = str(data.get("build_id") or "")
+        total = int(data.get("total") or len(matches))
+        return models_nine.QuoteCheck(
+            found=bool(matches),
+            matches=matches,
+            total=total,
+            scope=scope,
+            build_id=build_id,
+            note=nine_quote_note(len(matches), scope, build_id),
+        )
+
+    @tool("البحث عن راوٍ")
+    @capped
+    async def search_narrators(
+        ctx: Context[AppContext],
+        name: Annotated[
+            str,
+            Field(
+                min_length=1,
+                description=(
+                    "Part of the narrator's name, matched on every word in any order "
+                    "(e.g. «الزهري»). If nothing matches, try fewer words."
+                ),
+            ),
+        ],
+        limit: Limit = 10,
+        offset: Offset = 0,
+    ) -> models_nine.NarratorSearchResult:
+        """Find narrators by name, and get the n: id the other tools take.
+
+        A narrator id is the string n:<id>, and it comes from this server only: an id
+        from another site names a different man here. The name matches on every word,
+        in any order, with the equivalences a written Arabic name needs (hamza forms,
+        ة/ه, ى/ي, ابن/بن, أبو/أبي/أبا), and the namesakes the chains name come first.
+
+        Each result carries the fields that tell namesakes apart, and the routes and
+        hadiths the data counts for each. A page holds 1 to 50 results; page with
+        offset=next_offset.
+        """
+        if not has_words(name):
+            raise ToolError(
+                "name needs letters: part of the narrator's name, such as «الزهري»."
+            )
+        page = await api_of(ctx).read(
+            "/api/v4/narrators",
+            tool="search_narrators",
+            name=name.strip(),
+            limit=limit,
+            offset=offset,
+        )
+        return models_nine.NarratorSearchResult(
+            total=page["total"],
+            offset=offset,
+            next_offset=page.get("next_offset"),
+            results=[
+                models_nine.NarratorSummary.model_validate(item)
+                for item in page.get("items") or []
+            ],
+        )
+
+    @tool("ملف الراوي")
+    @capped
+    async def get_narrator(
+        ctx: Context[AppContext],
+        narrator_id: Annotated[
+            str, Field(description="An n:<id> from search_narrators on this server.")
+        ],
+        limit: Annotated[
+            int,
+            Field(
+                ge=1,
+                le=100,
+                description=(
+                    "Teachers and students to list, each, most routes first; "
+                    "teacher_count and student_count say how many the data holds."
+                ),
+            ),
+        ] = 10,
+    ) -> models_nine.Narrator:
+        """Get one narrator's profile: his identity, ranks, places, books, teachers and students.
+
+        narrator_id is an n:<id> from search_narrators on this server. limit caps the
+        teachers and students listed, the most shared routes first; teacher_count and
+        student_count say how many the data holds, so a shorter list is never read as
+        "he taught nobody". routes_by_book says what he narrated in each of the nine
+        books, and biography_by_book names the book_id values get_narrator_biography
+        takes as source.
+        """
+        uid = narrator_uid(narrator_id)
+        data = await api_of(ctx).read(f"/api/v4/narrators/{uid}", tool="get_narrator")
+        profile = models_nine.Narrator.model_validate(data)
+        return profile.model_copy(
+            update={
+                "teachers": profile.teachers[:limit],
+                "students": profile.students[:limit],
+                "teacher_count": len(profile.teachers),
+                "student_count": len(profile.students),
+            }
+        )
+
+    @tool("ترجمة الراوي من كتب التراجم")
+    @capped
+    async def get_narrator_biography(
+        ctx: Context[AppContext],
+        narrator_id: Annotated[
+            str, Field(description="An n:<id> from search_narrators on this server.")
+        ],
+        source: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "Keep one tarjama book's entries, by the book_id the profile's "
+                    "biography_by_book names; with none, every book's."
+                ),
+            ),
+        ] = None,
+        offset: Annotated[
+            int,
+            Field(
+                ge=0,
+                description=(
+                    "Entries to skip: 0 for the first page, then the previous "
+                    "response's next_offset."
+                ),
+            ),
+        ] = 0,
+    ) -> models_nine.Biography:
+        """Get what the classical books of tarajim say about a narrator, entry by entry.
+
+        narrator_id is an n:<id> from search_narrators on this server. source keeps one
+        tarjama book's entries, by the book_id the profile's biography_by_book names;
+        with none, every book's, in the read's own order. Each entry carries its book
+        and title, its part and page with the data's own page rule, the narrators whose
+        entry shares the page, and its text whole — never cut.
+
+        A page takes whole entries until they would run to another screen of text; pass
+        offset=next_offset for the next, and null means the entries are exhausted.
+
+        Long: call it only when the user asks about the narrator's life or reliability.
+        """
+        uid = narrator_uid(narrator_id)
+        page = await api_of(ctx).read(
+            f"/api/v4/narrators/{uid}/biography",
+            tool="get_narrator_biography",
+            source=source,
+            offset=offset,
+        )
+        total = int(page.get("total") or 0)
+        if not total:
+            raise ToolError(
+                f"The books of tarajim hold no text on {uid}. The profile is "
+                f"get_narrator(narrator_id={uid}); if the id is wrong, "
+                "search_narrators(name=...) finds the right one."
+            )
+        return models_nine.Biography(
+            total=total,
+            offset=(
+                int(page["offset"]) if page.get("offset") is not None else offset
+            ),
+            next_offset=page.get("next_offset"),
+            entries=[
+                models_nine.BiographyEntry.model_validate(entry)
+                for entry in page.get("items") or []
+            ],
+        )
 
 
 def create_server(
@@ -432,16 +1054,15 @@ def create_server(
     mcp = HadathnaServer(
         "Hadathna",
         version=package_version(),
-        # T12 writes the nine-mode instructions; until then no tool exists to describe.
+        # T12 writes the nine-mode instructions; until then the mode publishes tools.
         instructions=INSTRUCTIONS if mode == corpus.BUKHARI else None,
         lifespan=lifespan,
     )
-
     if mode == corpus.NINE:
-        logger.warning(
-            "nine mode: no tools are registered until T11; /health names the corpus "
-            "and reports the /api/v4 probe"
-        )
+        # Nine mode refuses an argument its schema does not name, and explains a
+        # refused one in the nine-mode words (see HadathnaServer.call_tool).
+        mcp.refuse_unknown_arguments = True
+        mcp.argument_hints = NINE_ARGUMENT_HINTS
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_: Request) -> Response:
@@ -459,32 +1080,11 @@ def create_server(
             status_code=200 if readiness.ok else 503,
         )
 
-    def api_of(ctx: Context[AppContext]) -> HadathnaAPI:
-        return ctx.request_context.lifespan_context.api
+    if mode == corpus.NINE:
+        add_nine_tools(mcp)
+        return mcp
 
-    def tool(title: str) -> Callable[[ToolFunction], ToolFunction]:
-        """Register a read-only tool under an Arabic title, its docstring dedented.
-
-        Nine mode registers no tools until T11, so there the decorator leaves each
-        function alone rather than publish al-Bukhari's schemas over another corpus.
-        """
-
-        def register(func: ToolFunction) -> ToolFunction:
-            if mode == corpus.NINE:
-                return func
-            annotations = ToolAnnotations(
-                title=title,
-                read_only_hint=True,
-                idempotent_hint=True,
-                open_world_hint=False,
-            )
-            return mcp.tool(
-                title=title,
-                description=inspect.cleandoc(func.__doc__ or ""),
-                annotations=annotations,
-            )(func)
-
-        return register
+    tool = functools.partial(publish, mcp)
 
     @tool("البحث في نصوص الأحاديث")
     @capped

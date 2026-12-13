@@ -1,9 +1,9 @@
 """The corpus mode: bukhari (the default, 0.2.2) or nine, and the nine-mode probe.
 
 `HADATHNA_CORPUS` is read once at startup. In nine mode the server GETs
-/api/v4/collections once, logs its build_id and never falls back to /api/v3; if that
-probe fails the server still runs, and /health says so with a non-200. Until T11 nine
-mode registers no tools.
+/api/v4/collections once, logs its build_id, publishes the six nine-book tools
+(013 T11) and never falls back to /api/v3; if that probe fails the server still runs,
+and /health says so with a non-200.
 """
 
 import logging
@@ -140,27 +140,33 @@ async def test_the_environment_picks_the_mode_of_the_server(monkeypatch):
     async with Client(create_server(http)) as client:
         tools = (await client.list_tools()).tools
 
-    assert tools == [], "nine mode has no tools until T11"
+    assert sorted(tool.name for tool in tools) == [
+        "get_hadith",
+        "get_narrator",
+        "get_narrator_biography",
+        "search_hadiths",
+        "search_narrators",
+        "verify_quote",
+    ], "nine mode publishes its own six tools"
 
 
-# --- nine mode: no tools, one probe, the build_id in the log ----------------
+# --- nine mode: six tools, one probe, the build_id in the log --------------
 
 
-async def test_nine_mode_registers_no_tools_yet(connect):
+async def test_nine_mode_registers_its_six_tools_and_no_instructions_yet(connect):
     async with connect(probe_answers, mode="nine") as client:
         tools = (await client.list_tools()).tools
         instructions = client.instructions
 
-    assert tools == []
+    assert sorted(tool.name for tool in tools) == [
+        "get_hadith",
+        "get_narrator",
+        "get_narrator_biography",
+        "search_hadiths",
+        "search_narrators",
+        "verify_quote",
+    ]
     assert instructions is None, "T12 writes the nine-mode instructions"
-
-
-def test_nine_mode_says_in_the_log_that_it_has_no_tools(caplog):
-    with caplog.at_level(logging.INFO, logger="hadathna_mcp"):
-        create_server(mode="nine")
-
-    said = [record.getMessage() for record in caplog.records]
-    assert any("no tools" in line for line in said), said
 
 
 async def test_nine_mode_probes_api_v4_once_and_logs_the_build(connect, requests, caplog):
