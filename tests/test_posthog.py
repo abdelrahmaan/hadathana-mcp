@@ -30,8 +30,10 @@ async def test_no_token_means_no_client(monkeypatch):
 
 
 async def test_analytics_keeps_every_tool_schema():
-    plain = await schemas(create_server())
-    assert await schemas(with_analytics(create_server(), offline_posthog())) == plain
+    plain = await schemas(create_server(mode="bukhari"))
+    instrumented = with_analytics(create_server(mode="bukhari"), offline_posthog(), "bukhari")
+
+    assert await schemas(instrumented) == plain
 
 
 async def test_a_tool_call_is_captured(monkeypatch):
@@ -44,11 +46,14 @@ async def test_a_tool_call_is_captured(monkeypatch):
         transport=httpx.MockTransport(answer), base_url="http://api.test"
     )
 
-    async with Client(with_analytics(create_server(http), client)) as session:
+    async with Client(
+        with_analytics(create_server(http, mode="bukhari"), client, "bukhari")
+    ) as session:
         result = await session.call_tool("list_topics", {})
 
     assert not result.is_error
     assert list(events) == ["$mcp_tool_call"]
     captured = events["$mcp_tool_call"]
+    assert captured["corpus"] == "bukhari", "every event says which corpus it served"
     assert "$mcp_parameters" in captured
     assert "$mcp_response" not in captured

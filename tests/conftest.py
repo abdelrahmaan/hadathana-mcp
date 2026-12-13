@@ -99,9 +99,13 @@ def requests() -> list[httpx.Request]:
 
 @pytest.fixture
 def connect(requests: list[httpx.Request]):
-    """Open an MCP client on a server whose API is `handler` (the fake API by default)."""
+    """Open an MCP client on a server whose API is `handler` (the fake API by default).
 
-    def _connect(handler: Handler = answer) -> Client:
+    The mode is al-Bukhari unless a test asks for nine: these are the 0.2.2 tool tests,
+    and CI runs the same suite under HADATHNA_CORPUS=nine too.
+    """
+
+    def _connect(handler: Handler = answer, *, mode: str = "bukhari") -> Client:
         def recording(request: httpx.Request) -> httpx.Response:
             requests.append(request)
             return handler(request)
@@ -109,6 +113,6 @@ def connect(requests: list[httpx.Request]):
         http = httpx.AsyncClient(
             transport=httpx.MockTransport(recording), base_url="http://api.test"
         )
-        return Client(create_server(http))
+        return Client(create_server(http, mode=mode))
 
     return _connect

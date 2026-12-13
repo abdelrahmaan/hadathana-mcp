@@ -33,7 +33,10 @@ def serve(sent: list[httpx.Request]) -> TestClient:
 
     api = httpx.AsyncClient(transport=httpx.MockTransport(recording), base_url="http://api.test")
     _, options = run_options(["--http"])
-    return TestClient(http_app(create_server(api), options), base_url="http://127.0.0.1:8765")
+    return TestClient(
+        http_app(create_server(api, mode="bukhari"), options),
+        base_url="http://127.0.0.1:8765",
+    )
 
 
 def test_an_http_tool_call_sends_the_readers_address():

@@ -19,6 +19,8 @@ services:
     environment:
       HADATHNA_API_URL: ${HADATHNA_API_URL}
       HADATHNA_SITE_URL: ${HADATHNA_SITE_URL}
+      # bukhari (unset) or nine: dev.env sets nine; prod.env leaves it out.
+      HADATHNA_CORPUS: ${HADATHNA_CORPUS:-}
       HADATHNA_ALLOWED_HOSTS: ${HADATHNA_ALLOWED_HOSTS}
       HADATHNA_HTTP_HOST: 0.0.0.0
       # Per-client limits inside the server; Traefik's per-IP ceiling stays in front.

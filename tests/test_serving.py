@@ -15,6 +15,7 @@ from hadathna_mcp.server import create_server, run_options
 pytestmark = pytest.mark.anyio
 
 SETTINGS = (
+    "HADATHNA_CORPUS",
     "HADATHNA_HTTP_HOST",
     "HADATHNA_HTTP_PORT",
     "HADATHNA_ALLOWED_HOSTS",
@@ -36,7 +37,7 @@ def no_settings(monkeypatch):
 def http_app():
     """The app `hadathana-mcp --http` serves, minus the uvicorn server around it."""
     _, options = run_options(["--http"])
-    return server.http_app(create_server(), options)
+    return server.http_app(create_server(mode="bukhari"), options)
 
 
 # --- the address and the limits, from the environment -----------------------
@@ -143,7 +144,11 @@ def test_health_answers_the_container_healthcheck(monkeypatch):
         response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": package_version()}
+    assert response.json() == {
+        "status": "ok",
+        "version": package_version(),
+        "corpus": "bukhari",
+    }
 
 
 # --- the cap on concurrent tool calls ---------------------------------------
@@ -161,7 +166,7 @@ async def test_a_call_that_waits_too_long_for_a_slot_fails_as_busy(monkeypatch):
     http = httpx.AsyncClient(
         transport=httpx.MockTransport(slow_api), base_url="http://api.test"
     )
-    server = create_server(http, slot_wait=0.05)
+    server = create_server(http, slot_wait=0.05, mode="bukhari")
 
     async with Client(server) as first, Client(server) as second:
         running = asyncio.create_task(first.call_tool("list_topics"))

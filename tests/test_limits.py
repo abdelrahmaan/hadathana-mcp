@@ -10,6 +10,7 @@ from hadathna_mcp import limits
 from hadathna_mcp.server import create_server, http_app, run_options
 
 SETTINGS = (
+    "HADATHNA_CORPUS",
     "MCP_SESSION_PER_MINUTE",
     "MCP_SESSION_PER_DAY",
     "MCP_LIMITS_ENABLED",
@@ -42,7 +43,9 @@ def app(monkeypatch, *, at=FROZEN, **env):
     for name, value in env.items():
         monkeypatch.setenv(name, str(value))
     _, options = run_options(["--http"])
-    return http_app(create_server(), options, clock=lambda: at.timestamp())
+    return http_app(
+        create_server(mode="bukhari"), options, clock=lambda: at.timestamp()
+    )
 
 
 class Clock:

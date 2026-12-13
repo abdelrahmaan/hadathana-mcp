@@ -54,7 +54,8 @@ alias mcp-prod='docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -
 
 ```bash
 curl -fsS https://mcp-dev.hadathana.app/health
-# {"status":"ok","version":"0.2.2"}
+# {"status":"ok","version":"0.2.2","corpus":"nine"}
+# a non-200 body ({"status":"unavailable",...}) means the startup probe of /api/v4 failed
 
 # one request, no session: stateless mode needs no handshake first
 curl -sS https://mcp-dev.hadathana.app/mcp \
@@ -99,6 +100,7 @@ why (usually the API URL or an unreachable Traefik network).
 | `HADATHNA_ALLOWED_HOSTS` | Left unset on the VPS: Traefik routes only `MCP_HOST`, and the package check would refuse a hosted client that sends an `Origin` header. Set it only when the server is exposed without such a proxy. |
 | `HADATHNA_API_URL` | The Hadathna API the tools read |
 | `HADATHNA_SITE_URL` | Site used for `page_url` in results |
+| `HADATHNA_CORPUS` | `bukhari` (the default; leave it unset) or `nine`: the corpus this server serves. `nine` probes `/api/v4/collections` once at startup and logs its `build_id`; prod leaves it unset, dev sets `nine`. |
 | `MCP_SESSION_PER_MINUTE` | Requests a client IP (or session, when stateful) may make in a minute; default `100` |
 | `MCP_SESSION_PER_DAY` | The same over a UTC day; default `5000` |
 | `MCP_LIMITS_ENABLED` | `true` (default); `false` turns the server's own limits off |

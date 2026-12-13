@@ -1,4 +1,7 @@
-"""The Hadathna MCP server: read-only tools over Sahih al-Bukhari.
+"""The Hadathna MCP server: read-only tools over Sahih al-Bukhari, or over the nine books.
+
+HADATHNA_CORPUS names the corpus: `bukhari` (the default: this server exactly as 0.2.2
+published it) or `nine` (the nine books over /api/v4; its tools arrive in T11).
 
 Run it with `uv run hadathana-mcp` (stdio) or `uv run hadathana-mcp --http`
 (Streamable HTTP; 127.0.0.1:8765 unless HADATHNA_HTTP_HOST and
@@ -11,6 +14,7 @@ import argparse
 import functools
 import inspect
 import json
+import logging
 import os
 import re
 import time
@@ -31,7 +35,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import limits, quotes, serving
+from . import corpus, limits, quotes, serving
 from .api import READER_IP, HadathnaAPI, new_http_client, package_version
 from .models import (
     Biography,
@@ -49,6 +53,12 @@ from .models import (
 )
 
 LAST_HADITH_NUMBER = 7563
+
+# The one probe nine mode makes at startup: it names the Gold build /api/v4 answers
+# over, which an eval run is pinned to.
+PROBE_PATH = "/api/v4/collections"
+
+logger = logging.getLogger("hadathna_mcp")  # the same logger api.py writes to
 
 # The biography is one classical text per book: long, and the verdict on the narrator
 # (the jarh wa ta'dil) is at its end. 1,200 characters keep that end for every book;
@@ -369,21 +379,52 @@ def capped(func: ToolFunction) -> ToolFunction:
     return wrapper
 
 
+async def probe_build(api: HadathnaAPI) -> str | None:
+    """GET /api/v4/collections once: the build_id it names, or None when it failed.
+
+    One attempt, no retry and no fallback to /api/v3: a silent switch of corpus would
+    answer "not found" for a hadith of Muslim. A failure may not stop the server (its
+    /health reports it instead), so nothing here is allowed to raise.
+    """
+    try:
+        data = await api.get(PROBE_PATH, tool="startup_probe")
+    except Exception as error:  # the probe's failure is reported, never raised
+        logger.error("nine mode: %s failed: %s", PROBE_PATH, error)
+        return None
+    build_id = data.get("build_id") if isinstance(data, dict) else None
+    if not build_id:
+        logger.error("nine mode: %s named no build_id", PROBE_PATH)
+        return None
+    logger.info("nine mode: %s ready, build_id=%s", PROBE_PATH, build_id)
+    return str(build_id)
+
+
 def create_server(
-    http: httpx.AsyncClient | None = None, *, slot_wait: float = serving.SLOT_WAIT_SECONDS
+    http: httpx.AsyncClient | None = None,
+    *,
+    slot_wait: float = serving.SLOT_WAIT_SECONDS,
+    mode: str | None = None,
 ) -> HadathnaServer:
-    """Build the server. Tests pass an `http` client whose transport is a fake API.
+    """Build the server for one corpus. Tests pass an `http` client whose transport is
+    a fake API.
 
     `slot_wait` is how long a tool call waits for a free slot; the default is the
-    10 seconds the deployed server uses, and tests shorten it to stay fast.
+    10 seconds the deployed server uses, and tests shorten it to stay fast. `mode` is
+    HADATHNA_CORPUS unless the caller names it.
     """
+    mode = mode or corpus.mode()
+    readiness = corpus.Readiness()
     slots = serving.Slots(limit=serving.max_concurrent(), wait=slot_wait)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer[AppContext]) -> AsyncIterator[AppContext]:
         client = http or new_http_client()
         try:
-            yield AppContext(api=HadathnaAPI(client), slots=slots)
+            api = HadathnaAPI(client, mode)
+            if mode == corpus.NINE:
+                readiness.build_id = await probe_build(api)
+                readiness.ok = readiness.build_id is not None
+            yield AppContext(api=api, slots=slots)
         finally:
             if http is None:
                 await client.aclose()
@@ -391,22 +432,46 @@ def create_server(
     mcp = HadathnaServer(
         "Hadathna",
         version=package_version(),
-        instructions=INSTRUCTIONS,
+        # T12 writes the nine-mode instructions; until then no tool exists to describe.
+        instructions=INSTRUCTIONS if mode == corpus.BUKHARI else None,
         lifespan=lifespan,
     )
 
+    if mode == corpus.NINE:
+        logger.warning(
+            "nine mode: no tools are registered until T11; /health names the corpus "
+            "and reports the /api/v4 probe"
+        )
+
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_: Request) -> Response:
-        """The container's healthcheck: 200 while this process can answer."""
-        return JSONResponse({"status": "ok", "version": package_version()})
+        """The container's healthcheck: 200 while this process can answer for its corpus.
+
+        Nine mode answers 503 when its one probe of /api/v4 failed: the corpus it is
+        named after is not the corpus it reached. No retry, and no fallback to /api/v3.
+        """
+        return JSONResponse(
+            {
+                "status": "ok" if readiness.ok else "unavailable",
+                "version": package_version(),
+                "corpus": mode,
+            },
+            status_code=200 if readiness.ok else 503,
+        )
 
     def api_of(ctx: Context[AppContext]) -> HadathnaAPI:
         return ctx.request_context.lifespan_context.api
 
     def tool(title: str) -> Callable[[ToolFunction], ToolFunction]:
-        """Register a read-only tool under an Arabic title, its docstring dedented."""
+        """Register a read-only tool under an Arabic title, its docstring dedented.
+
+        Nine mode registers no tools until T11, so there the decorator leaves each
+        function alone rather than publish al-Bukhari's schemas over another corpus.
+        """
 
         def register(func: ToolFunction) -> ToolFunction:
+            if mode == corpus.NINE:
+                return func
             annotations = ToolAnnotations(
                 title=title,
                 read_only_hint=True,
@@ -752,20 +817,31 @@ def posthog_from_env() -> Posthog | None:
     return Posthog(token, host=os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com"))
 
 
-def with_analytics(server: HadathnaServer, client: Posthog | None) -> HadathnaServer:
-    """Capture each tool call as `$mcp_tool_call`, with its arguments but not its result, and
-    with every tool's schema as published: by default PostHog adds `context`,
-    `conversation_id` and `llm_model` arguments, and sends each result and handshake too."""
+def analytics_options(mode: str) -> MCPAnalyticsOptions:
+    """PostHog MCP analytics: the tool schemas as published, and the corpus on every event.
+
+    By default PostHog adds `context`, `conversation_id` and `llm_model` arguments, and
+    sends each result and handshake too. `event_properties` stamps `corpus` onto every
+    event that is captured, next to the tool's own properties.
+    """
+    return MCPAnalyticsOptions(
+        context=False,
+        enable_conversation_id=False,
+        capture_model=False,
+        capture_responses=False,
+        send_initialize_event=False,
+        send_tools_list_event=False,
+        event_properties=lambda *_: {"corpus": mode},
+    )
+
+
+def with_analytics(
+    server: HadathnaServer, client: Posthog | None, mode: str | None = None
+) -> HadathnaServer:
+    """Capture each tool call as `$mcp_tool_call`, with its arguments but not its result,
+    and with every tool's schema as published; every event names its corpus too."""
     if client is not None:
-        options = MCPAnalyticsOptions(
-            context=False,
-            enable_conversation_id=False,
-            capture_model=False,
-            capture_responses=False,
-            send_initialize_event=False,
-            send_tools_list_event=False,
-        )
-        instrument(server, client, options)
+        instrument(server, client, analytics_options(mode or corpus.mode()))
     return server
 
 

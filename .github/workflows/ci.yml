@@ -11,6 +11,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The same suite in both corpora: bukhari is the 0.2.2 server, nine is the
+    # nine books (spec 013). Everything that must differ is pinned inside the tests.
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: [bukhari, nine]
+    env:
+      HADATHNA_CORPUS: ${{ matrix.corpus }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

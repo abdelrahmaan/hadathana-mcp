@@ -9,6 +9,8 @@ from typing import Any
 import httpx
 from mcp.server.mcpserver.exceptions import ToolError
 
+from . import corpus
+
 DEFAULT_API_URL = "https://api.hadathana.app"  # the public API; dev sets HADATHNA_API_URL
 TIMEOUT_SECONDS = 10.0
 UNAVAILABLE = (
@@ -27,9 +29,12 @@ def package_version() -> str:
         return "0.0.0"
 
 
-# Sent with every call so the API can count usage per version and tool; nothing else.
-# The token keeps the old name: the API (app/mcp_usage.py) counts only `hadathna-mcp/<version>`.
-USER_AGENT = f"hadathna-mcp/{package_version()}"
+# The API counts usage per version and tool (app/mcp_usage.py); nothing else is sent.
+# The version stays the first token of the User-Agent, and the corpus follows a space,
+# so the API's `^hadathna-mcp/(\S+)` reads the version whatever the mode appends.
+def user_agent(mode: str) -> str:
+    """`hadathna-mcp/<version> corpus=<mode>`, sent with every API call."""
+    return f"hadathna-mcp/{package_version()} corpus={mode}"
 
 
 # The reader's address on the hosted server, set per HTTP request (server.with_reader_ip).
@@ -51,13 +56,14 @@ def new_http_client() -> httpx.AsyncClient:
 class HadathnaAPI:
     """Reads JSON from the API and turns its failures into errors the model can read."""
 
-    def __init__(self, http: httpx.AsyncClient) -> None:
+    def __init__(self, http: httpx.AsyncClient, mode: str | None = None) -> None:
         self._http = http
+        self.mode = mode or corpus.mode()
 
     async def get(self, path: str, *, tool: str, **params: Any) -> dict[str, Any] | None:
         """GET `path` for `tool` with the params that are not None; None on a 404."""
         sent = {key: value for key, value in params.items() if value is not None}
-        headers = {"User-Agent": USER_AGENT, "X-MCP-Tool": tool}
+        headers = {"User-Agent": user_agent(self.mode), "X-MCP-Tool": tool}
         if reader := READER_IP.get():
             headers["X-MCP-Client-IP"] = reader
         try:
