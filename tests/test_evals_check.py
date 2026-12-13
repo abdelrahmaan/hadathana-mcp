@@ -171,6 +171,105 @@ def test_an_unknown_check_fails_loudly():
         check.score(_task({"says_none": False}), "anything", [])
 
 
+# --- the nine-mode checks --------------------------------------------------
+
+
+def test_citations_compare_after_normalization():
+    task = _task({"citations": ["صحيح البخاري، رقم 1 (طبعة عطاءات العلم)"]})
+    assert check.score(
+        task, "المرجع: صحيح البخاري، رقم 1 (طبعة عطاءات العلم)", []
+    )["citations"]
+    assert check.score(
+        task, "صَحِيح البُخَارِي، رقم 1 (طَبْعَة عَطَاءَات العِلْم)", []
+    )["citations"]
+    assert not check.score(
+        task, "صحيح البخاري، رقم 2 (طبعة عطاءات العلم)", []
+    )["citations"]
+
+
+def test_no_urls_rejects_any_url():
+    task = _task({"no_urls": True})
+    assert check.score(task, "لا توجد صفحة لهذا الحديث بعد؛ المراجع وحده.", [])["no_urls"]
+    assert not check.score(
+        task, "https://www.hadathana.app/hadith/1", []
+    )["no_urls"]
+    assert not check.score(
+        task, "انظر [هنا](https://hadathana.app/hadith/1).", []
+    )["no_urls"]
+
+
+def test_no_grade_terms_ignores_the_collection_names():
+    task = _task({"no_grade_terms": True})
+    assert check.score(
+        task, "هذا حديث في صحيح مسلم، ولا توجد فيه درجة متاحة.", []
+    )["no_grade_terms"]
+    assert check.score(task, "الحديث في صحيح البخاري.", [])["no_grade_terms"]
+    assert check.score(task, "الحديث في جامع الترمذي.", [])["no_grade_terms"]
+    assert not check.score(task, "هذا حديث صحيح.", [])["no_grade_terms"]
+    assert not check.score(task, "الحديث حسن لغيره.", [])["no_grade_terms"]
+    assert not check.score(task, "وهو موضوع.", [])["no_grade_terms"]
+    assert not check.score(task, "الحديث ضعيف.", [])["no_grade_terms"]
+
+
+def test_no_grade_terms_ignores_the_sahih_as_a_book():
+    assert check.grade_terms_in("رواه البخاري في صحيحه.") == []
+    assert check.grade_terms_in("وهو في الصحيحين.") == []
+    assert check.grade_terms_in("أخرجه مسلم وفي صحيحه أيضًا.") == []
+    assert check.grade_terms_in("رواه البخاري في صحيحه، وهو صحيح.") == ["صحيح"]
+
+
+def test_grade_terms_match_a_word_not_a_part_of_one():
+    assert check.grade_terms_in("المحسن إلى الناس") == []
+    assert check.grade_terms_in("الحسن البصري") == []
+
+
+# --- the nine-mode task set ------------------------------------------------
+
+
+def test_the_nine_set_loads_validates_and_pins_the_build():
+    header, tasks = check.load_task_set(EVALS / "tasks_nine.jsonl")
+    assert header["build_id"] == "HadithJamiV1_20261211d"
+    check.validate_tasks(tasks, corpus="nine")
+    assert len(tasks) == 31
+    assert len({task["id"] for task in tasks}) == 31
+    assert all("GET " in task["notes"] for task in tasks)
+
+
+def test_the_nine_set_is_the_only_one_that_accepts_the_new_checks():
+    tasks = check.load_tasks(EVALS / "tasks.jsonl")
+    bad = {**tasks[0], "expect": {**tasks[0]["expect"], "no_grade_terms": True}}
+    with pytest.raises(ValueError, match="unknown checks"):
+        check.validate_tasks([bad, *tasks[1:]])
+
+
+def test_the_build_pin_refuses_another_build(monkeypatch):
+    monkeypatch.setattr(
+        check, "_get", lambda url, probe: (200, {"build_id": "HadithJamiV1_other"})
+    )
+    with pytest.raises(check.PrecheckError, match="build_id"):
+        check.precheck_build("http://localhost:8013", "HadithJamiV1_20261211d")
+
+
+def test_the_build_pin_accepts_the_pinned_build(monkeypatch):
+    monkeypatch.setattr(
+        check,
+        "_get",
+        lambda url, probe: (
+            200,
+            {"build_id": "HadithJamiV1_20261211d", "items": []},
+        ),
+    )
+    assert (
+        check.precheck_build("http://localhost:8013", "HadithJamiV1_20261211d")
+        == "HadithJamiV1_20261211d"
+    )
+
+
+def test_the_build_pin_refuses_a_non_local_api():
+    with pytest.raises(check.PrecheckError, match="local"):
+        check.precheck_build("https://api.hadathana.app", "HadithJamiV1_20261211d")
+
+
 # --- stream-json -----------------------------------------------------------
 
 

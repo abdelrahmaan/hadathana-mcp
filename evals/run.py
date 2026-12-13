@@ -6,10 +6,15 @@ MCP server loaded (`--strict-mcp-config`). Only ``mcp__hadathna__*`` tools are
 allowed; WebSearch, WebFetch, Bash, Read (and the other file tools) are denied.
 The local API is pre-checked before any quota is spent.
 
+Two corpora: ``--corpus bukhari`` (the default, 21 tasks over /api/v3) and
+``--corpus nine`` (tasks_nine.jsonl over /api/v4, HADATHNA_CORPUS=nine, pinned to
+the Gold build its first line names).
+
 Usage:
     python evals/run.py --dry-run
+    python evals/run.py --corpus nine --dry-run
     python evals/run.py --only duplicate-221-and-4952
-    python evals/run.py --model sonnet --timeout 180
+    python evals/run.py --corpus nine --model sonnet --timeout 180
 
 This script never calls `claude -p` in --dry-run mode.
 """
@@ -32,10 +37,21 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 MCP_DIR = HERE.parent
-TASKS_FILE = HERE / "tasks.jsonl"
 DEFAULT_API_URL = "http://localhost:8011"
 RESULTS_DIR = HERE / "results"
 UV_LOCK = MCP_DIR / "uv.lock"
+
+# One task file and one default API per corpus. The nine set is pinned to a Gold
+# build; check.precheck_build refuses a run whose /api/v4/collections disagrees.
+TASK_FILES = {
+    "bukhari": HERE / "tasks.jsonl",
+    "nine": HERE / "tasks_nine.jsonl",
+}
+API_URLS = {
+    "bukhari": DEFAULT_API_URL,
+    "nine": "http://localhost:8013",
+}
+CORPORA = tuple(TASK_FILES)
 
 TOOL_PREFIX = "mcp__hadathna__"
 DENIED_TOOLS = (
@@ -161,12 +177,15 @@ def _verify_cli(claude: str) -> dict[str, bool]:
     }
 
 
-def mcp_config(api_url: str) -> str:
+def mcp_config(api_url: str, corpus: str = "bukhari") -> str:
     """The one MCP server Claude sees: this checkout's server, reading api_url."""
+    env = {"HADATHNA_API_URL": api_url}
+    if corpus == "nine":
+        env["HADATHNA_CORPUS"] = "nine"
     server = {
         "command": "uv",
         "args": ["run", "--directory", str(MCP_DIR), "hadathana-mcp"],
-        "env": {"HADATHNA_API_URL": api_url},
+        "env": env,
     }
     return json.dumps({"mcpServers": {"hadathna": server}})
 
@@ -177,6 +196,7 @@ def build_command(
     model: str,
     flags: dict[str, bool],
     api_url: str,
+    corpus: str = "bukhari",
 ) -> list[str]:
     """The one `claude -p` command shape every task uses."""
     command = [
@@ -187,7 +207,7 @@ def build_command(
         "stream-json",
         "--verbose",
         "--mcp-config",
-        mcp_config(api_url),
+        mcp_config(api_url, corpus),
         "--strict-mcp-config",
         "--model",
         model,
@@ -323,11 +343,13 @@ def parse_stream(lines: list[str]) -> dict[str, Any]:
 # --- the run ---------------------------------------------------------------
 
 
-def _precheck_all(tasks: list[dict[str, Any]], api_url: str) -> list[tuple[str, Exception]]:
+def _precheck_all(
+    tasks: list[dict[str, Any]], api_url: str, corpus: str
+) -> list[tuple[str, Exception]]:
     failures: list[tuple[str, Exception]] = []
     for task in tasks:
         try:
-            check.precheck(task, api_url)
+            check.precheck(task, api_url, corpus)
         except Exception as error:  # precheck is the one loud gate
             failures.append((str(task.get("id")), error))
     return failures
@@ -338,7 +360,9 @@ def _run_one(
     args: argparse.Namespace,
     flags: dict[str, bool],
 ) -> dict[str, Any]:
-    command = build_command(args.claude, task["prompt"], args.model, flags, args.api_url)
+    command = build_command(
+        args.claude, task["prompt"], args.model, flags, args.api_url, args.corpus
+    )
     started_at = datetime.now().astimezone().isoformat(timespec="seconds")
     started = time.monotonic()
     timed_out = False
@@ -426,11 +450,13 @@ def _print_row(record: dict[str, Any]) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
-    tasks = check.load_tasks(TASKS_FILE)
+    corpus = args.corpus
+    task_file = TASK_FILES[corpus]
+    build_header, tasks = check.load_task_set(task_file)
     try:
-        check.validate_tasks(tasks)
+        check.validate_tasks(tasks, corpus)
     except ValueError as error:
-        print(f"tasks.jsonl: {error}", file=sys.stderr)
+        print(f"{task_file.name}: {error}", file=sys.stderr)
         return 2
 
     if args.only:
@@ -457,23 +483,42 @@ def run(args: argparse.Namespace) -> int:
     print(f"model: {args.model}")
     print(f"hadathana-mcp: {mcp_version} (uv.lock)")
     print(f"api: {api_url}")
+    if corpus == "nine":
+        print(f"corpus: {corpus} (HADATHNA_CORPUS=nine; {task_file.name})")
+        print(f"build pin: {build_header.get('build_id', '')}")
     print(
         "flags: verified in `claude --help`; "
         f"--max-turns {'present (15)' if flags['max_turns'] else 'absent (timeout only)'}"
     )
     print()
 
+    def check_build() -> str:
+        """The pinned build, or PrecheckError; run before any task, dry or real."""
+        if corpus != "nine":
+            return ""
+        return check.precheck_build(api_url, str(build_header.get("build_id") or ""))
+
     if args.dry_run:
         failures = 0
+        try:
+            build_id = check_build()
+            if corpus == "nine":
+                print(f"build: {build_id}: precheck OK")
+        except Exception as error:
+            failures += 1
+            build_id = ""
+            print(f"build pin: precheck FAILED: {error}")
         for index, task in enumerate(selected, start=1):
             try:
-                check.precheck(task, api_url)
+                check.precheck(task, api_url, corpus)
                 status = "OK"
             except Exception as error:
                 failures += 1
                 status = f"FAILED: {error}"
             print(f"[{index:02d}/{len(selected):02d}] {task['id']}: precheck {status}")
-            command = build_command(args.claude, task["prompt"], args.model, flags, args.api_url)
+            command = build_command(
+                args.claude, task["prompt"], args.model, flags, args.api_url, corpus
+            )
             print("  cwd: <fresh empty temporary directory>")
             print(f"  {shlex.join(command)}")
         print()
@@ -486,12 +531,19 @@ def run(args: argparse.Namespace) -> int:
         print("dry run: all prechecks passed; claude was not called")
         return 0
 
-    failures = _precheck_all(selected, api_url)
+    try:
+        build_id = check_build()
+    except Exception as error:
+        print(f"build pin: precheck FAILED: {error}", file=sys.stderr)
+        print("aborting before any claude call: the build is not the pinned one", file=sys.stderr)
+        return 1
+
+    failures = _precheck_all(selected, api_url, corpus)
     if failures:
         for task_id, error in failures:
             print(f"{task_id}: precheck FAILED: {error}", file=sys.stderr)
         print(
-            "aborting before any claude call: the API data and tasks.jsonl disagree",
+            f"aborting before any claude call: the API data and {task_file.name} disagree",
             file=sys.stderr,
         )
         return 1
@@ -508,11 +560,15 @@ def run(args: argparse.Namespace) -> int:
         "model": args.model,
         "mcp_version": mcp_version,
         "api_url": api_url,
+        "corpus": corpus,
+        "build_id": build_id or None,
         "timeout_s": args.timeout,
         "only": args.only,
         "max_turns": 15 if flags["max_turns"] else None,
         "disallowed_tools": list(DENIED_TOOLS),
-        "command": build_command(args.claude, "<prompt>", args.model, flags, api_url),
+        "command": build_command(
+            args.claude, "<prompt>", args.model, flags, api_url, corpus
+        ),
     }
 
     records: list[dict[str, Any]] = []
@@ -567,9 +623,21 @@ def main(argv: list[str] | None = None) -> int:
         help="per-task timeout in seconds (default: 180)",
     )
     parser.add_argument(
+        "--corpus",
+        choices=CORPORA,
+        default="bukhari",
+        help=(
+            "the server mode and task set: bukhari (default, /api/v3) or nine "
+            "(/api/v4, tasks_nine.jsonl, pinned to a Gold build)"
+        ),
+    )
+    parser.add_argument(
         "--api-url",
-        default=DEFAULT_API_URL,
-        help=f"local API the server and the prechecks read (default: {DEFAULT_API_URL})",
+        default=None,
+        help=(
+            "local API the server and the prechecks read (default: "
+            f"{DEFAULT_API_URL} for bukhari, {API_URLS['nine']} for nine)"
+        ),
     )
     parser.add_argument(
         "--claude",
@@ -579,6 +647,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.timeout < 1:
         parser.error("--timeout must be at least 1 second")
+    if args.api_url is None:
+        args.api_url = API_URLS[args.corpus]
     return run(args)
 
 
