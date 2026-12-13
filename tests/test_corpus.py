@@ -153,7 +153,7 @@ async def test_the_environment_picks_the_mode_of_the_server(monkeypatch):
 # --- nine mode: six tools, one probe, the build_id in the log --------------
 
 
-async def test_nine_mode_registers_its_six_tools_and_no_instructions_yet(connect):
+async def test_nine_mode_registers_its_six_tools_and_its_instructions(connect):
     async with connect(probe_answers, mode="nine") as client:
         tools = (await client.list_tools()).tools
         instructions = client.instructions
@@ -166,7 +166,8 @@ async def test_nine_mode_registers_its_six_tools_and_no_instructions_yet(connect
         "search_narrators",
         "verify_quote",
     ]
-    assert instructions is None, "T12 writes the nine-mode instructions"
+    assert instructions is not None, "T12 publishes the nine-mode instructions"
+    assert instructions.startswith("Tools over the nine books")
 
 
 async def test_nine_mode_probes_api_v4_once_and_logs_the_build(connect, requests, caplog):

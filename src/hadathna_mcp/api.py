@@ -124,6 +124,11 @@ class HadathnaAPI:
         return page
 
 
+# The 503 sentences the backend's v4 gate writes (app/routers/v4.py): JAMI_OFF,
+# BUILD_NOT_READY and GRAPH_NOT_LOADED. Nothing else from a 5xx is passed on.
+SAFE_503 = ("The nine-book API is off", "The nine-book Gold build is not ready", "The narrator graph is not loaded")
+
+
 def _refusal(response: httpx.Response, path: str) -> str:
     """A failed /api/v4 read, in the API's own words where it gave any.
 
@@ -132,7 +137,12 @@ def _refusal(response: httpx.Response, path: str) -> str:
     """
     if response.status_code >= 500:
         reason = _reason(response)
-        return UNAVAILABLE + (f" ({reason})" if reason else "")
+        # Only the v4 gate's own 503 sentences reach the model; any other 5xx text
+        # (a traceback, a proxy page) stays in the server's log.
+        if response.status_code == 503 and reason.startswith(SAFE_503):
+            return f"{UNAVAILABLE} ({reason})"
+        logger.warning("api %s on %s: %s", response.status_code, path, reason[:300])
+        return UNAVAILABLE
     return (
         f"The Hadathna API answered {response.status_code} for {path}"
         f"{_detail(response)}."
