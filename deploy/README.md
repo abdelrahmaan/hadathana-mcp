@@ -54,7 +54,7 @@ alias mcp-prod='docker compose -p hadathna-mcp-prod --env-file deploy/prod.env -
 
 ```bash
 curl -fsS https://mcp-dev.hadathana.app/health
-# {"status":"ok","version":"0.2.2","corpus":"nine"}
+# {"status":"ok","version":"0.3.0","corpus":"nine"}
 # a non-200 body ({"status":"unavailable",...}) means the startup probe of /api/v4 failed
 
 # one request, no session: stateless mode needs no handshake first
@@ -220,6 +220,18 @@ Source: Traefik's RateLimit reference, read 2026-12-05:
 git pull
 mcp-prod build
 mcp-prod up -d
+```
+
+Prod builds from `main` in `~/Projects/hadathna-mcp-dev`. Dev runs a branch ahead of `main` (the nine books,
+spec 013), so it builds from its own worktree, `~/Projects/hadathna-mcp-nine`, and never moves prod's checkout:
+
+```bash
+cd ~/Projects/hadathna-mcp-nine
+git pull                       # the branch dev runs
+cp -n ../hadathna-mcp-dev/deploy/posthog.env deploy/   # once
+mcp-dev build
+mcp-dev up -d
+curl -fsS https://mcp-dev.hadathana.app/health   # {"status":"ok","version":"0.3.0","corpus":"nine"}
 ```
 
 The server keeps no session state, so `up -d` drops no conversation: a client's next
