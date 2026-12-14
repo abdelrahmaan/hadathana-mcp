@@ -592,6 +592,37 @@ async def test_get_hadith_by_number_reads_the_collection_route(connect, requests
     assert len(data["units"]) == 1
 
 
+async def test_get_hadith_takes_the_collection_by_its_name(connect, requests):
+    # PostHog, 2026-12-14 07:22 UTC: a client sent get_hadith(collection="صحيح البخاري",
+    # number=22) twice and was refused for a string where an id was expected.
+    async with connect(fake_v4(), mode="nine") as client:
+        full = await client.call_tool(
+            "get_hadith", {"number": 1907, "collection": "صحيح مسلم"}
+        )
+        short = await client.call_tool("get_hadith", {"number": 1907, "collection": "مسلم"})
+        unknown = await client.call_tool(
+            "get_hadith", {"number": 1907, "collection": "كتاب لا يوجد"}
+        )
+
+    assert full.is_error is False and short.is_error is False
+    assert [call.url.path for call in calls(requests)] == [
+        "/api/v4/collections/2/hadiths/1907"
+    ] * 2
+    assert unknown.is_error is True
+    assert "صحيح البخاري" in unknown.content[0].text, "the refusal lists the nine by id"
+
+
+async def test_search_takes_collections_by_their_names(connect, requests):
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool(
+            "search_hadiths", {"query": "النية", "collection": ["البخاري", 2]}
+        )
+
+    assert result.is_error is False
+    (call,) = calls(requests)
+    assert call.url.params.get_list("collection") == ["1", "2"]
+
+
 async def test_a_number_without_its_collection_is_refused_before_any_call(connect, requests):
     async with connect(fake_v4(), mode="nine") as client:
         result = await client.call_tool("get_hadith", {"number": 1})

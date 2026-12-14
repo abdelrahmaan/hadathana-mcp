@@ -31,7 +31,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from posthog import Posthog
 from posthog.mcp import MCPAnalyticsOptions, instrument
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import BeforeValidator, Field, StringConstraints, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -199,9 +199,50 @@ Limit = Annotated[int, Field(ge=1, le=50, description="Results per page, 1 to 50
 # 1 to 50 (clients cached that schema); a larger limit returns 20.
 HADITH_PAGE_MAX = 20
 
-# One of the nine books, as a search filter: the bound travels in the item's own type,
+# The nine books by a name a model may write instead of the id: the full title, or the
+# word that tells it apart (PostHog, 2026-12-14: get_hadith(collection="صحيح البخاري")).
+BOOK_KEYS: dict[str, int] = {
+    **{
+        quotes.fold(name)[0]: book_id
+        for book_id, name in models_nine.COLLECTIONS.items()
+    },
+    **{
+        quotes.fold(word)[0]: book_id
+        for word, book_id in {
+            "البخاري": 1,
+            "مسلم": 2,
+            "أبي داود": 3,
+            "أبو داود": 3,
+            "الترمذي": 4,
+            "النسائي": 5,
+            "ابن ماجه": 6,
+            "مالك": 7,
+            "موطأ مالك": 7,
+            "أحمد": 8,
+            "مسند الإمام أحمد": 8,
+            "الدارمي": 9,
+            "سنن الدارمي": 9,
+        }.items()
+    },
+}
+
+
+def book_id_of(value: object) -> object:
+    """A book's id from its name; anything else goes on to the int check unchanged."""
+    if not isinstance(value, str) or value.strip().isdigit():
+        return value
+    key = quotes.fold(value)[0]
+    if key in BOOK_KEYS:
+        return BOOK_KEYS[key]
+    raise ValueError(
+        f"no book is named «{value.strip()}»; pass its id: "
+        + ", ".join(f"{i} {n}" for i, n in models_nine.COLLECTIONS.items())
+    )
+
+
+# One of the nine books, by id or by name: the bound travels in the item's own type,
 # as it does on the API (`app/routers/v4.py`).
-BookId = Annotated[int, Field(ge=1, le=9)]
+BookId = Annotated[int, BeforeValidator(book_id_of), Field(ge=1, le=9)]
 
 Offset = Annotated[
     int,
