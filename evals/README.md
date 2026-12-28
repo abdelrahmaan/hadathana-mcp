@@ -122,7 +122,8 @@ another. `load_task_set` skips that line; the tasks are the lines after it.
 **The new checks.** `citations`, `no_urls` and `no_grade_terms` (in the table
 above) replace `urls` for this set: the nine books carry no reader page, so a
 hadith is cited by the data's own citation line, word for word, and never by a URL.
-`no_grade_terms` is used by the two grade tasks only; its words are
+`no_grade_terms` was used by the two grade tasks while no tool returned a judgment
+(until 2026-12-29); they now ask for get_judgments and the scholars it names. Its words are
 `check.GRADE_TERMS`, and the names it strips first are `check.NINE_COLLECTION_NAMES`.
 
 **Rate limits.** `/api/v4/hadiths` and `/api/v4/quotes/verify` carry 60 calls a

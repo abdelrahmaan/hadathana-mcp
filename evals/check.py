@@ -115,6 +115,9 @@ NINE_TOOL_NAMES = {
     "search_narrators",
     "get_narrator",
     "get_narrator_biography",
+    "get_judgments",
+    "get_parallels",
+    "get_narrator_criticism",
 }
 
 CHECK_NAMES = {
@@ -748,6 +751,10 @@ def _uid_nine(uid: str) -> Probe:
     return Probe(f"/api/v4/hadiths/{uid}", kind="uid_nine")
 
 
+def _judgments_nine(uid: str) -> Probe:
+    return Probe(f"/api/v4/hadiths/{uid}/judgments", kind="judgments_nine")
+
+
 def _narrators_nine(
     name: str,
     invariants: dict[str, Any] | None = None,
@@ -931,15 +938,17 @@ PROBES_NINE: dict[str, list[Probe]] = {
         _search_nine(
             "إنما الأعمال بالنيات",
             10,
-            {"total": 1, "uids_include": ["h:5.1"], "no_grade_field": True},
+            {"total": 1, "uids_include": ["h:5.1"]},
         ),
+        _judgments_nine("h:5.1"),
     ],
     "grade-muslim": [
         _search_nine(
             "الدين النصيحة",
             50,
-            {"total": 15, "uids_include": ["h:11757.1"], "no_grade_field": True},
+            {"total": 15, "uids_include": ["h:11757.1"]},
         ),
+        _judgments_nine("h:11757.1"),
     ],
 }
 
@@ -1402,6 +1411,10 @@ def _ingest_nine(facts: Facts, probe: Probe, status: int, data: Any) -> None:
         units = data.get("units") or []
         facts.counts.add(len(units))
         _ingest_units(facts, units)
+    elif kind == "judgments_nine":
+        for saying in [*(data.get("sayings") or []), *(data.get("other_sayings") or [])]:
+            facts.text.append(str(saying["speaker"]["name"]))
+            facts.text.append(str(saying["text"]))
     elif kind == "narrators_nine":
         for item in data.get("items") or []:
             uid = str(item.get("uid") or "")
