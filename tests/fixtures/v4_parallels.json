@@ -1,0 +1,283 @@
+{
+ "uid": "h:5.1",
+ "groups": [
+  {
+   "uid": "tg:96431",
+   "collections": [
+    {
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "narrations": 7,
+     "routes": 7
+    },
+    {
+     "collection": 2,
+     "collection_name": "صحيح مسلم",
+     "narrations": 3,
+     "routes": 9
+    },
+    {
+     "collection": 3,
+     "collection_name": "سنن أبي داود",
+     "narrations": 1,
+     "routes": 1
+    },
+    {
+     "collection": 4,
+     "collection_name": "جامع الترمذي",
+     "narrations": 1,
+     "routes": 1
+    },
+    {
+     "collection": 5,
+     "collection_name": "سنن النسائي",
+     "narrations": 3,
+     "routes": 6
+    },
+    {
+     "collection": 6,
+     "collection_name": "سنن ابن ماجه",
+     "narrations": 1,
+     "routes": 2
+    },
+    {
+     "collection": 8,
+     "collection_name": "مسند أحمد",
+     "narrations": 2,
+     "routes": 2
+    }
+   ],
+   "labels": [
+    {
+     "phrase": "بمثله",
+     "pairs": 160
+    },
+    {
+     "phrase": "بنحوه",
+     "pairs": 64
+    },
+    {
+     "phrase": "بلفظه",
+     "pairs": 12
+    },
+    {
+     "phrase": "بنحوه مطولا",
+     "pairs": 2
+    },
+    {
+     "phrase": "بنحوه مختصرا",
+     "pairs": 2
+    }
+   ],
+   "members": [
+    {
+     "uid": "h:5.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 1 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:102.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 54 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:4109.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 2529 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:6034.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 3898 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:7844.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 5070 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:10309.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 6689 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:10720.1",
+     "collection": 1,
+     "collection_name": "صحيح البخاري",
+     "citation": "صحيح البخاري، رقم 6953 (طبعة عطاءات العلم)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:17443.1",
+     "collection": 2,
+     "collection_name": "صحيح مسلم",
+     "citation": "صحيح مسلم، رقم 1907 (طبعة عبد الباقي)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:17444.1",
+     "collection": 2,
+     "collection_name": "صحيح مسلم",
+     "citation": "صحيح مسلم، كتاب الإمارة، باب قوله صلى الله عليه وسلم إنما الأعمال بالنية، بلا رقم في طبعة عبد الباقي",
+     "kind": "مرفوع",
+     "has_matn": false,
+     "reference": null,
+     "reconstructed": true
+    },
+    {
+     "uid": "h:17444.2",
+     "collection": 2,
+     "collection_name": "صحيح مسلم",
+     "citation": "صحيح مسلم، كتاب الإمارة، باب قوله صلى الله عليه وسلم إنما الأعمال بالنية، بلا رقم في طبعة عبد الباقي",
+     "kind": "رواية_أخرى",
+     "has_matn": false,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:91970.1",
+     "collection": 3,
+     "collection_name": "سنن أبي داود",
+     "citation": "سنن أبي داود، رقم 2201 (طبعة عبد الحميد)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:99127.1",
+     "collection": 4,
+     "collection_name": "جامع الترمذي",
+     "citation": "جامع الترمذي، رقم 1647 (طبعة شاكر)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:63872.1",
+     "collection": 5,
+     "collection_name": "سنن النسائي",
+     "citation": "سنن النسائي، رقم 75 (طبعة المصرية)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:68920.1",
+     "collection": 5,
+     "collection_name": "سنن النسائي",
+     "citation": "سنن النسائي، رقم 3437 (طبعة المصرية)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:69408.1",
+     "collection": 5,
+     "collection_name": "سنن النسائي",
+     "citation": "سنن النسائي، رقم 3794 (طبعة المصرية)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:113848.1",
+     "collection": 6,
+     "collection_name": "سنن ابن ماجه",
+     "citation": "سنن ابن ماجه، كتاب أبواب الزهد، باب النية، بلا رقم في طبعة عبد الباقي",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:150487.1",
+     "collection": 8,
+     "collection_name": "مسند أحمد",
+     "citation": "مسند أحمد، رقم 168 (طبعة الرسالة)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    },
+    {
+     "uid": "h:150619.1",
+     "collection": 8,
+     "collection_name": "مسند أحمد",
+     "citation": "مسند أحمد، رقم 300 (طبعة الرسالة)",
+     "kind": "مرفوع",
+     "has_matn": true,
+     "reference": null,
+     "reconstructed": false
+    }
+   ],
+   "madar": {
+    "case": "madar",
+    "routes": 28,
+    "unnamed_routes": 0,
+    "companions": [
+     {
+      "id": "n:4677",
+      "name": "عمر بن الخطاب",
+      "routes": 28,
+      "case": "madar",
+      "madar_id": "n:6932"
+     }
+    ],
+    "meetings": [
+     {
+      "id": "n:6932",
+      "name": "يحيى بن سعيد الأنصاري",
+      "routes": 28,
+      "students": 10,
+      "companion_ids": [
+       "n:4677"
+      ]
+     }
+    ]
+   },
+   "madar_reason": null
+  }
+ ],
+ "build_id": "HadithJamiV1_20261211d"
+}
