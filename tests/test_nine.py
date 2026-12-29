@@ -5,7 +5,7 @@ API's, so a model that reads a field the API does not send fails in these tests 
 not on mcp-dev. No network: the API is an `httpx.MockTransport`.
 
 The rules the tests hold the tools to:
-- the six tools and no seventh: no list_topics, no topic argument;
+- the nine tools and no tenth: no list_topics, no topic argument;
 - a phrase search is the API's exact phrase, paged by its own next_offset;
 - a number needs its collection, refused before any call;
 - a narrator id is `n:<id>`, and a uid is `h:`/`r:` — refused otherwise;
@@ -17,6 +17,7 @@ import json
 
 import httpx
 import pytest
+from conftest import recorded
 
 from hadathna_mcp import models_nine, server
 
@@ -27,8 +28,11 @@ BUILD_ID = "jami-gold@2026-12-13"
 
 NINE_TOOLS = [
     "get_hadith",
+    "get_judgments",
     "get_narrator",
     "get_narrator_biography",
+    "get_narrator_criticism",
+    "get_parallels",
     "search_hadiths",
     "search_narrators",
     "verify_quote",
@@ -309,6 +313,208 @@ QUOTE_NOT_FOUND = {
 }
 
 
+# --- what the critics said (B1: /judgments, B2: /parallels, B3: /criticism) ---
+
+JUDGMENT_SAYING = {
+    "uid": "j:4711",
+    "speaker": {"id": "n:12", "name": "يحيى بن سعيد"},
+    "text": "هذا حديث صحيح",
+    "verbatim": True,
+    "kind": "classical",
+    "recorded_in": {"title": "سؤالات أبي داود", "part": 2, "page": 113},
+    "on": "this",
+    "on_narration": None,
+    "attached_total": 1,
+}
+
+JUDGMENT_OTHER = {
+    "uid": "j:4712",
+    "speaker": {"id": None, "name": "عبد الرحمن بن مهدي"},
+    "text": "صححه بعض أهل العلم",
+    "verbatim": False,
+    "kind": "classical",
+    "recorded_in": None,
+    "on": "other",
+    "on_narration": {
+        "uid": "h:112.0",
+        "collection": 2,
+        "collection_name": "صحيح مسلم",
+        "citation": "صحيح مسلم، كتاب الإمارة، رقم (1907)",
+    },
+    "attached_total": 2,
+}
+
+DORAR_SUMMARY = {
+    "uid": "d:918",
+    "kind": "dorar",
+    "hukm": "صحيح",
+    "muhaddith": "الألباني",
+    "source": "صحيح الجامع",
+    "print_as": "",
+    "rawi": "الحميدي",
+    "compiler_label": False,
+}
+
+JUDGMENTS_REPLY = {
+    "uid": "h:1.0",
+    "sayings": [JUDGMENT_SAYING],
+    "other_sayings": [JUDGMENT_OTHER],
+    "dorar": [DORAR_SUMMARY],
+    "build_id": BUILD_ID,
+}
+
+JUDGMENTS_EMPTY = {
+    "uid": "h:1.0",
+    "sayings": [],
+    "other_sayings": [],
+    "dorar": [],
+    "build_id": BUILD_ID,
+}
+
+PARALLEL_MEMBER = {
+    "uid": "h:1.0",
+    "collection": 1,
+    "collection_name": "صحيح البخاري",
+    "citation": "صحيح البخاري، بدء الوحي، رقم (1)",
+    "kind": "hadith",
+    "has_matn": True,
+    "reference": None,
+    "reconstructed": False,
+}
+
+PARALLEL_MUSLIM = {
+    "uid": "h:112.0",
+    "collection": 2,
+    "collection_name": "صحيح مسلم",
+    "citation": "صحيح مسلم، كتاب الإمارة، رقم (1907)",
+    "kind": "hadith",
+    "has_matn": True,
+    "reference": "بالوصف",
+    "reconstructed": False,
+}
+
+PARALLELS_REPLY = {
+    "uid": "h:1.0",
+    "groups": [
+        {
+            "uid": "tg:24013",
+            "collections": [
+                {
+                    "collection": 1,
+                    "collection_name": "صحيح البخاري",
+                    "narrations": 2,
+                    "routes": 2,
+                },
+                {
+                    "collection": 2,
+                    "collection_name": "صحيح مسلم",
+                    "narrations": 1,
+                    "routes": 1,
+                },
+            ],
+            "labels": [{"phrase": "إنما الأعمال", "pairs": 2}],
+            "members": [PARALLEL_MEMBER, PARALLEL_MUSLIM],
+            "madar": {
+                "case": "single",
+                "routes": 3,
+                "unnamed_routes": 1,
+                "companions": [
+                    {
+                        "id": "n:7",
+                        "name": "الحميدي",
+                        "routes": 2,
+                        "case": "madar",
+                        "madar_id": None,
+                    }
+                ],
+                "meetings": [
+                    {
+                        "id": "n:12",
+                        "name": "يحيى بن سعيد",
+                        "routes": 3,
+                        "students": 4,
+                        "companion_ids": ["n:7"],
+                    }
+                ],
+            },
+            "madar_reason": None,
+        }
+    ],
+    "build_id": BUILD_ID,
+}
+
+PARALLELS_EMPTY = {"uid": "h:1.0", "groups": [], "build_id": BUILD_ID}
+
+
+def parallels_member(n: int) -> dict:
+    """One member narration of a group, as /api/v4 sends it."""
+    return {
+        "uid": f"h:{n}.0",
+        "collection": 1,
+        "collection_name": "صحيح البخاري",
+        "citation": f"صحيح البخاري، كتاب الإيمان، رقم ({n})",
+        "kind": "hadith",
+        "has_matn": True,
+        "reference": None,
+        "reconstructed": False,
+    }
+
+
+def parallels_with_members(count: int) -> dict:
+    """The fake parallels reply, one group holding `count` member narrations."""
+    return {
+        "uid": "h:1.0",
+        "groups": [
+            {
+                "uid": "tg:24013",
+                "collections": [
+                    {
+                        "collection": 1,
+                        "collection_name": "صحيح البخاري",
+                        "narrations": count,
+                        "routes": count,
+                    }
+                ],
+                "labels": [{"phrase": "إنما الأعمال", "pairs": 2}],
+                "members": [parallels_member(n) for n in range(1, count + 1)],
+                "madar": None,
+                "madar_reason": "graph_not_loaded",
+            }
+        ],
+        "build_id": BUILD_ID,
+    }
+
+
+CRITICISM_CLASSICAL = {
+    "uid": "c:9.0",
+    "speakers": [
+        {"id": "n:12", "name": "يحيى بن سعيد"},
+        {"id": "n:13", "name": "عبد الرحمن بن مهدي"},
+    ],
+    "text": "ثقة ربما وهم",
+    "verbatim": True,
+    "kind": "classical",
+    "source": {"title": "الجرح والتعديل", "part": 8, "page": 114},
+}
+
+CRITICISM_EDITOR = {
+    "uid": "c:9.1",
+    "speakers": [],
+    "text": "اختلف فيه أهل العلم",
+    "verbatim": False,
+    "kind": "modern_editor",
+    "source": None,
+}
+
+CRITICISM_REPLY = {
+    "items": [CRITICISM_CLASSICAL, CRITICISM_EDITOR],
+    "total": 2,
+    "next_offset": None,
+}
+
+CRITICISM_EMPTY = {"items": [], "total": 0, "next_offset": None}
+
+
 def v4_answer(request: httpx.Request) -> httpx.Response:
     """Answer the /api/v4 routes the tools read, the way the real API does."""
     path = request.url.path
@@ -330,6 +536,12 @@ def v4_answer(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=NARRATOR_PROFILE)
     if path == "/api/v4/narrators/n:55/biography":
         return httpx.Response(200, json=BIOGRAPHY_REPLY)
+    if path == "/api/v4/hadiths/h:1.0/judgments":
+        return httpx.Response(200, json=JUDGMENTS_REPLY)
+    if path == "/api/v4/hadiths/h:1.0/parallels":
+        return httpx.Response(200, json=PARALLELS_REPLY)
+    if path == "/api/v4/narrators/n:55/criticism":
+        return httpx.Response(200, json=CRITICISM_REPLY)
     return httpx.Response(404, json={"detail": f"Not found: {path}"})
 
 
@@ -357,7 +569,7 @@ def test_the_nine_books_table_matches_the_api_s_own_list():
     assert models_nine.COLLECTIONS == listed
 
 
-async def test_nine_mode_offers_exactly_the_six_tools(connect):
+async def test_nine_mode_offers_exactly_the_nine_tools(connect):
     async with connect(fake_v4(), mode="nine") as client:
         tools = (await client.list_tools()).tools
 
@@ -407,6 +619,9 @@ async def test_every_nine_tool_reads_only_api_v4(connect, requests):
         "search_narrators": {"name": "أبو هريرة"},
         "get_narrator": {"narrator_id": "n:55"},
         "get_narrator_biography": {"narrator_id": "n:55"},
+        "get_judgments": {"id": "h:1.0"},
+        "get_parallels": {"id": "h:1.0"},
+        "get_narrator_criticism": {"narrator_id": "n:55"},
     }
     async with connect(fake_v4(), mode="nine") as client:
         for name, arguments in calls_by_tool.items():
@@ -976,6 +1191,446 @@ async def test_a_narrator_with_no_biography_text_names_what_was_searched(connect
     assert "source 3" in one.content[0].text
 
 
+# --- get_judgments (M1: what the critics said about a hadith) ----------------
+
+
+async def test_get_judgments_reports_each_saying_with_its_attribution(connect, requests):
+    """Who said it, his own words or the encyclopedia's, where recorded, and which narration."""
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool("get_judgments", {"id": "h:1.0"})
+
+    assert result.is_error is False
+    (call,) = calls(requests)
+    assert call.url.path == "/api/v4/hadiths/h:1.0/judgments"
+    data = result.structured_content
+    assert data["uid"] == "h:1.0"
+    assert data["build_id"] == BUILD_ID
+
+    (saying,) = data["sayings"]
+    assert saying["uid"] == "j:4711"
+    assert saying["speaker"]["id"] == "n:12"
+    assert saying["speaker"]["name"] == "يحيى بن سعيد"
+    assert saying["text"] == "هذا حديث صحيح"
+    assert saying["verbatim"] is True, "the speaker's own words, marked as such"
+    assert saying["kind"] == "classical"
+    assert saying["recorded_in"]["title"] == "سؤالات أبي داود"
+    assert saying["recorded_in"]["part"] == 2
+    assert saying["recorded_in"]["page"] == 113
+    assert saying["on"] == "this"
+    assert saying["on_narration"] is None
+    assert saying["attached_total"] == 1
+
+    (other,) = data["other_sayings"]
+    assert other["on"] == "other"
+    assert other["on_narration"]["uid"] == "h:112.0"
+    assert other["on_narration"]["citation"] == "صحيح مسلم، كتاب الإمارة، رقم (1907)"
+    assert other["verbatim"] is False, "the encyclopedia's summary, never his own words"
+
+    (dorar,) = data["dorar"]
+    assert dorar["uid"] == "d:918"
+    assert dorar["kind"] == "dorar"
+    assert dorar["hukm"] == "صحيح"
+    assert dorar["muhaddith"] == "الألباني"
+    assert dorar["compiler_label"] is False
+
+    note = data["note"]
+    assert "dorar.net" in note, "dorar entries are named as dorar.net's own"
+    assert "never the compiler's grade" in note
+
+
+async def test_judgments_empty_says_the_data_holds_no_judgment_and_that_is_not_a_grade(
+    connect,
+):
+    """An empty reply is a fact about the data, never a grade and never 'no judgment exists'."""
+    async with connect(
+        fake_v4(**{"/api/v4/hadiths/h:1.0/judgments": httpx.Response(200, json=JUDGMENTS_EMPTY)}),
+        mode="nine",
+    ) as client:
+        result = await client.call_tool("get_judgments", {"id": "h:1.0"})
+
+    assert result.is_error is False
+    data = result.structured_content
+    assert data["sayings"] == [] and data["other_sayings"] == []
+    assert data["dorar"] == []
+    note = data["note"]
+    assert "no judgment on h:1.0" in note
+    assert "not a grade" in note
+    assert "neither sahih nor weak" in note
+    assert "never a grade of your own" in note
+
+
+async def test_judgments_on_a_uid_the_data_does_not_hold_carries_the_api_s_sentence(
+    connect,
+):
+    missing = httpx.Response(
+        404, json={"detail": "The nine books hold no unit with uid h:999999.0."}
+    )
+    async with connect(
+        fake_v4(**{"/api/v4/hadiths/h:999999.0/judgments": missing}), mode="nine"
+    ) as client:
+        result = await client.call_tool("get_judgments", {"id": "h:999999.0"})
+
+    assert result.is_error is True
+    assert "The nine books hold no unit with uid h:999999.0." in result.content[0].text
+
+
+async def test_judgments_when_the_api_is_unavailable_says_so_with_its_reason(connect):
+    unavailable = httpx.Response(
+        503,
+        json={"detail": "The nine-book Gold build is not ready on this server; retry shortly."},
+    )
+    async with connect(
+        fake_v4(**{"/api/v4/hadiths/h:1.0/judgments": unavailable}), mode="nine"
+    ) as client:
+        result = await client.call_tool("get_judgments", {"id": "h:1.0"})
+
+    assert result.is_error is True
+    text = result.content[0].text
+    assert "unavailable" in text
+    assert "Gold build is not ready" in text
+    assert "api.test" not in text
+
+
+async def test_judgments_refuse_a_bad_uid_before_any_call(connect, requests):
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool("get_judgments", {"id": "5"})
+
+    assert result.is_error is True
+    assert "h:" in result.content[0].text and "r:" in result.content[0].text
+    assert calls(requests) == []
+
+
+async def test_the_judgments_description_routes_a_grade_question_to_it(connect):
+    """A sahih/weak question lands here, on the uid, and reports who said what."""
+    async with connect(fake_v4(), mode="nine") as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    flat_text = " ".join(tools["get_judgments"].description.split())
+    assert "sahih" in flat_text and "weak" in flat_text
+    assert "grade" in flat_text
+    assert "report who said what" in flat_text
+    assert "never a grade" in flat_text
+    assert "not a grade" in flat_text
+    assert "dorar.net" in flat_text
+
+
+# --- get_parallels (M1: the takhrij groups and the madar) --------------------
+
+
+async def test_get_parallels_returns_each_group_whole(connect, requests):
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool("get_parallels", {"id": "h:1.0"})
+
+    assert result.is_error is False
+    (call,) = calls(requests)
+    assert call.url.path == "/api/v4/hadiths/h:1.0/parallels"
+    data = result.structured_content
+    assert data["uid"] == "h:1.0"
+    assert data["build_id"] == BUILD_ID
+    assert data["total"] == 2, "the group's members, counted across the groups"
+    assert data["offset"] == 0
+    assert data["next_offset"] is None, "two members fit one page"
+
+    (group,) = data["groups"]
+    assert "uid" not in group, "a tg: uid is not one this server's tools take back"
+    (first_book, second_book) = group["collections"]
+    assert first_book["collection"] == 1
+    assert first_book["collection_name"] == "صحيح البخاري"
+    assert first_book["narrations"] == 2
+    assert first_book["routes"] == 2
+    assert second_book["collection"] == 2
+    (label,) = group["labels"]
+    assert label["phrase"] == "إنما الأعمال"
+    assert label["pairs"] == 2
+    assert group["member_count"] == 2
+
+    (member, muslim) = group["members"]
+    assert member["uid"] == "h:1.0"
+    assert member["citation"] == "صحيح البخاري، بدء الوحي، رقم (1)"
+    assert member["reference"] is None
+    assert muslim["uid"] == "h:112.0"
+    assert muslim["reference"] == "بالوصف", "the word the book prints instead of a matn"
+
+    madar = group["madar"]
+    assert madar["case"] == "single"
+    assert madar["routes"] == 3
+    assert madar["unnamed_routes"] == 1
+    (companion,) = madar["companions"]
+    assert companion["id"] == "n:7"
+    assert companion["name"] == "الحميدي"
+    assert companion["routes"] == 2
+    assert companion["madar_id"] is None
+    (meeting,) = madar["meetings"]
+    assert meeting["id"] == "n:12"
+    assert meeting["students"] == 4
+    assert meeting["companion_ids"] == ["n:7"]
+
+    note = data["note"]
+    assert "measure" in note, "the madar is a measure of the routes"
+    assert "never a ruling" in note
+
+
+async def test_parallels_without_a_graph_still_answer_the_group(connect):
+    """madar null with its reason is a 200 reply, not an error and not a guess."""
+    async with connect(
+        fake_v4(
+            **{"/api/v4/hadiths/h:1.0/parallels": httpx.Response(200, json=parallels_with_members(2))}
+        ),
+        mode="nine",
+    ) as client:
+        result = await client.call_tool("get_parallels", {"id": "h:1.0"})
+
+    assert result.is_error is False
+    (group,) = result.structured_content["groups"]
+    assert group["madar"] is None
+    assert group["madar_reason"] == "graph_not_loaded"
+
+
+async def test_parallels_with_no_groups_say_so_without_a_verdict(connect):
+    async with connect(
+        fake_v4(
+            **{"/api/v4/hadiths/h:1.0/parallels": httpx.Response(200, json=PARALLELS_EMPTY)}
+        ),
+        mode="nine",
+    ) as client:
+        result = await client.call_tool("get_parallels", {"id": "h:1.0"})
+
+    assert result.is_error is False
+    data = result.structured_content
+    assert data["groups"] == []
+    assert data["total"] == 0
+    note = data["note"]
+    assert "no takhrij group" in note
+    assert "not a verdict" in note
+    assert "get_judgments(id=h:1.0)" in note
+
+
+async def test_parallels_page_the_members_two_pages(connect, requests):
+    """22 members: a page holds 20, the next holds the last 2, and none is cut silently."""
+    reply = parallels_with_members(22)
+    async with connect(
+        fake_v4(**{"/api/v4/hadiths/h:1.0/parallels": httpx.Response(200, json=reply)}),
+        mode="nine",
+    ) as client:
+        first = await client.call_tool("get_parallels", {"id": "h:1.0"})
+        second = await client.call_tool(
+            "get_parallels", {"id": "h:1.0", "offset": 20}
+        )
+
+    assert len(calls(requests)) == 2, "the reply is read whole, then the page is cut"
+    first_data = first.structured_content
+    assert first_data["total"] == 22
+    assert first_data["offset"] == 0
+    assert first_data["next_offset"] == 20
+    (group,) = first_data["groups"]
+    assert group["member_count"] == 22, "the count stays the whole group's"
+    assert len(group["members"]) == 20
+    assert "pass offset=20" in first_data["note"]
+
+    second_data = second.structured_content
+    assert second_data["offset"] == 20
+    assert second_data["next_offset"] is None
+    (group,) = second_data["groups"]
+    assert len(group["members"]) == 2
+    assert [member["uid"] for member in group["members"]] == ["h:21.0", "h:22.0"]
+
+
+async def test_parallels_refuse_an_offset_past_the_end(connect, requests):
+    reply = parallels_with_members(22)
+    async with connect(
+        fake_v4(**{"/api/v4/hadiths/h:1.0/parallels": httpx.Response(200, json=reply)}),
+        mode="nine",
+    ) as client:
+        result = await client.call_tool(
+            "get_parallels", {"id": "h:1.0", "offset": 22}
+        )
+
+    assert result.is_error is True
+    assert "past the end" in result.content[0].text
+    assert len(calls(requests)) == 1, "the reply is read before the offset is judged"
+
+
+async def test_parallels_on_a_uid_the_data_does_not_hold_carries_the_api_s_sentence(
+    connect,
+):
+    missing = httpx.Response(
+        404, json={"detail": "The nine books hold no unit with uid h:999999.0."}
+    )
+    async with connect(
+        fake_v4(**{"/api/v4/hadiths/h:999999.0/parallels": missing}), mode="nine"
+    ) as client:
+        result = await client.call_tool("get_parallels", {"id": "h:999999.0"})
+
+    assert result.is_error is True
+    assert "The nine books hold no unit with uid h:999999.0." in result.content[0].text
+
+
+async def test_parallels_refuse_a_bad_uid_before_any_call(connect, requests):
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool("get_parallels", {"id": "j:4711"})
+
+    assert result.is_error is True
+    assert "h:" in result.content[0].text and "r:" in result.content[0].text
+    assert calls(requests) == []
+
+
+# --- get_narrator_criticism (M1: what the critics said about a narrator) -----
+
+
+async def test_criticism_names_every_speaker_of_a_saying(connect, requests):
+    """A saying by two scholars names both; an editor's note has no speaker."""
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:55"}
+        )
+
+    assert result.is_error is False
+    (call,) = calls(requests)
+    assert call.url.path == "/api/v4/narrators/n:55/criticism"
+    data = result.structured_content
+    assert data["total"] == 2
+
+    classical, editor = data["items"]
+    assert classical["uid"] == "c:9.0"
+    assert [speaker["name"] for speaker in classical["speakers"]] == [
+        "يحيى بن سعيد",
+        "عبد الرحمن بن مهدي",
+    ], "a saying by several scholars is never given to one of them"
+    assert classical["text"] == "ثقة ربما وهم"
+    assert classical["verbatim"] is True
+    assert classical["kind"] == "classical"
+    assert classical["source"]["title"] == "الجرح والتعديل"
+    assert classical["source"]["part"] == 8
+    assert classical["source"]["page"] == 114
+
+    assert editor["kind"] == "modern_editor"
+    assert editor["speakers"] == []
+    assert editor["source"] is None
+    assert editor["verbatim"] is False
+
+    note = data["note"]
+    assert "every speaker it names" in note
+    assert "never one of them" in note
+
+
+async def test_criticism_sends_the_offset_and_leaves_the_limit_to_the_api(
+    connect, requests
+):
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:55", "offset": 0}
+        )
+
+    (call,) = calls(requests)
+    assert call.url.params["offset"] == "0"
+    assert "limit" not in call.url.params, "the API's own default page is its business"
+    assert result.structured_content["offset"] == 0
+
+
+async def test_criticism_pages_by_the_api_s_offset(connect):
+    first = {"items": [CRITICISM_CLASSICAL], "total": 3, "next_offset": 2}
+    second = {"items": [CRITICISM_EDITOR], "total": 3, "next_offset": None}
+
+    def paged(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v4/narrators/n:55/criticism":
+            page = first if request.url.params.get("offset", "0") == "0" else second
+            return httpx.Response(200, json=page)
+        return v4_answer(request)
+
+    async with connect(paged, mode="nine") as client:
+        page_one = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:55"}
+        )
+        page_two = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:55", "offset": 2}
+        )
+
+    assert page_one.structured_content["total"] == 3
+    assert page_one.structured_content["next_offset"] == 2
+    assert len(page_one.structured_content["items"]) == 1
+    assert page_two.structured_content["offset"] == 2
+    assert page_two.structured_content["next_offset"] is None
+    assert len(page_two.structured_content["items"]) == 1
+
+
+async def test_criticism_empty_says_so_and_that_it_is_not_a_rank(connect):
+    async with connect(
+        fake_v4(
+            **{"/api/v4/narrators/n:55/criticism": httpx.Response(200, json=CRITICISM_EMPTY)}
+        ),
+        mode="nine",
+    ) as client:
+        result = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:55"}
+        )
+
+    assert result.is_error is False
+    data = result.structured_content
+    assert data["items"] == []
+    assert data["total"] == 0
+    note = data["note"]
+    assert "no criticism of n:55" in note
+    assert "not a rank" in note
+    assert "get_narrator(narrator_id=n:55)" in note
+
+
+async def test_criticism_on_an_id_the_data_does_not_hold_carries_the_api_s_sentence(
+    connect,
+):
+    missing = httpx.Response(
+        404, json={"detail": "The nine books hold no narrator with uid n:999."}
+    )
+    async with connect(
+        fake_v4(**{"/api/v4/narrators/n:999/criticism": missing}), mode="nine"
+    ) as client:
+        result = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:999"}
+        )
+
+    assert result.is_error is True
+    assert "no narrator with uid n:999" in result.content[0].text
+
+
+async def test_criticism_on_a_placeholder_id_carries_the_api_s_sentence(connect):
+    """«n:100001» passes the n:<id> gate and is answered by the API itself: a placeholder."""
+    rejected = httpx.Response(
+        422,
+        json={"detail": "«n:100001» is a placeholder position in a chain, not a narrator."},
+    )
+    async with connect(
+        fake_v4(**{"/api/v4/narrators/n:100001/criticism": rejected}), mode="nine"
+    ) as client:
+        result = await client.call_tool(
+            "get_narrator_criticism", {"narrator_id": "n:100001"}
+        )
+
+    assert result.is_error is True
+    assert "placeholder position in a chain" in result.content[0].text
+
+
+async def test_criticism_refuses_a_bare_number_before_any_call(connect, requests):
+    async with connect(fake_v4(), mode="nine") as client:
+        result = await client.call_tool("get_narrator_criticism", {"narrator_id": "55"})
+
+    assert result.is_error is True
+    assert "n:<id>" in result.content[0].text
+    assert calls(requests) == []
+
+
+# --- the two modes carry their own tools -------------------------------------
+
+
+async def test_al_bukhari_mode_does_not_carry_the_attribution_tools(connect):
+    """The three tools are nine mode's only; al-Bukhari keeps its own tool list."""
+    async with connect() as client:
+        tools = {tool.name for tool in (await client.list_tools()).tools}
+
+    assert "get_judgments" not in tools
+    assert "get_parallels" not in tools
+    assert "get_narrator_criticism" not in tools
+    assert "list_topics" in tools, "al-Bukhari keeps its 0.2.2 tool list whole"
+
+
 # --- arguments the schema refuses, and the API's own failures ---------------
 
 
@@ -1050,6 +1705,9 @@ async def test_no_nine_tool_output_carries_a_url(connect):
         "search_narrators": {"name": "أبو هريرة"},
         "get_narrator": {"narrator_id": "n:55"},
         "get_narrator_biography": {"narrator_id": "n:55"},
+        "get_judgments": {"id": "h:1.0"},
+        "get_parallels": {"id": "h:1.0"},
+        "get_narrator_criticism": {"narrator_id": "n:55"},
     }
     forbidden = ("http", "hadathana.app/hadith", "/narrator/", "hadith.dev")
     async with connect(fake_v4(), mode="nine") as client:
@@ -1148,11 +1806,14 @@ def test_the_instructions_say_cite_by_citation_and_id_and_write_no_url():
     assert "There is no Hadathana page for these results yet: write no URL" in text
 
 
-def test_the_instructions_say_the_tools_return_no_grades():
+def test_the_instructions_say_the_tools_report_judgments_and_never_grade():
     text = flat(server.NINE_INSTRUCTIONS)
-    assert "These tools return no grades" in text
-    assert "The data holds judgments these tools do not expose yet" in text
-    assert "never say none exist" in text
+    assert "sahih, weak, or what its grade is" in text
+    assert "call get_judgments" in text
+    assert "report who said what" in text
+    assert "never a grade of your own" in text
+    assert "no judgment on that narration, which is not a grade" in text
+    assert "never say no judgment exists anywhere" in text
     assert "Being in al-Bukhari or Muslim is not a grade" in text
 
 
@@ -1198,3 +1859,84 @@ def test_a_5xx_reason_reaches_the_model_only_when_it_is_the_v4_gates_own():
     assert "narrator graph is not loaded" in _refusal(gate, "/api/v4/narrators/n:1")
     assert _refusal(leak, "/api/v4/hadiths") == UNAVAILABLE
     assert _refusal(other_503, "/api/v4/hadiths") == UNAVAILABLE
+
+
+# --- replies recorded from the real /api/v4 (build HadithJamiV1_20261211d) --
+
+
+async def structured(connect, name: str, arguments: dict, body: dict) -> dict:
+    """One tool's reply over the API body given."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == PROBE:
+            return httpx.Response(200, json=COLLECTIONS_REPLY)
+        return httpx.Response(200, json=body)
+
+    async with connect(handler, mode="nine") as client:
+        result = await client.call_tool(name, arguments)
+    assert not result.is_error, result.content[0].text
+    return result.structured_content
+
+
+async def test_the_tools_read_the_real_replies(connect):
+    parallels = await structured(
+        connect, "get_parallels", {"id": "h:5.1"}, recorded("v4_parallels.json")
+    )
+    assert parallels["groups"][0]["madar"]["meetings"][0]["id"] == "n:6932"
+    assert parallels["total"] == 18
+
+    judgments = await structured(
+        connect, "get_judgments", {"id": "h:5.1"}, recorded("v4_judgments.json")
+    )
+    assert judgments["dorar"][0]["compiler_label"] is True
+    assert "no saying filed under h:5.1 itself" in judgments["note"]
+    assert "never report them as said of this one" in judgments["note"]
+    assert "never the compiler's grade" in judgments["note"]
+
+    criticism = await structured(
+        connect,
+        "get_narrator_criticism",
+        {"narrator_id": "n:729"},
+        recorded("v4_criticism.json"),
+    )
+    assert criticism["total"] == 79
+    assert all(item["speakers"] for item in criticism["items"])
+
+
+async def test_other_sayings_page_and_the_rest_stays_whole(connect):
+    body = recorded("v4_judgments.json")
+    one = body["other_sayings"][0]
+    body["other_sayings"] = [{**one, "uid": f"j:{n}"} for n in range(45)]
+    seen, offset = [], 0
+    while offset is not None:
+        page = await structured(
+            connect, "get_judgments", {"id": "h:5.1", "offset": offset}, body
+        )
+        assert page["other_total"] == 45
+        assert len(page["dorar"]) == 1
+        seen += [saying["uid"] for saying in page["other_sayings"]]
+        offset = page["next_offset"]
+    assert seen == [f"j:{n}" for n in range(45)]
+
+
+async def test_a_parallels_page_that_crosses_two_groups_loses_no_member(connect):
+    body = recorded("v4_parallels.json")
+    group = body["groups"][0]
+    member = group["members"][0]
+
+    def with_members(first: int, count: int) -> dict:
+        return {
+            **group,
+            "members": [{**member, "uid": f"h:{n}.1"} for n in range(first, first + count)],
+        }
+
+    body["groups"] = [with_members(0, 15), with_members(15, 0), with_members(15, 30)]
+    seen, offset, sizes = [], 0, []
+    while offset is not None:
+        page = await structured(
+            connect, "get_parallels", {"id": "h:5.1", "offset": offset}, body
+        )
+        sizes.append([one["member_count"] for one in page["groups"]])
+        seen += [m["uid"] for one in page["groups"] for m in one["members"]]
+        offset = page["next_offset"]
+    assert seen == [f"h:{n}.1" for n in range(45)]
+    assert sizes == [[15, 0, 30], [30], [30]]

@@ -405,3 +405,230 @@ class Biography(V4Model):
         description="Pass as offset for the next page; null on the last page.",
     )
     entries: list[BiographyEntry] = Field(default_factory=list)
+
+
+# --- what the critics said (014 M1, over /api/v4) ---------------------------
+
+
+class Speaker(V4Model):
+    """The critic a saying is by; no `id` when the data gives him none."""
+
+    id: str | None = None
+    name: str = ""
+
+
+class RecordedIn(V4Model):
+    """A book that records a saying's words, and where; a missing figure is None."""
+
+    title: str
+    part: int | None = None
+    page: int | None = None
+
+
+class OnNarration(V4Model):
+    """The other narration a saying names: its first unit and the data's citation."""
+
+    uid: str | None = None
+    collection: int = 0
+    collection_name: str = ""
+    citation: str = ""
+
+
+class Saying(V4Model):
+    """One classical judgment, whole.
+
+    `verbatim` false means `text` is the encyclopedia's summary of the words, or
+    words its page does not hold, and is never to be shown as the critic's own.
+    `on` says which narration it is on: `this` one, `other` (the one
+    `on_narration` names), only `attached` to this one or to another
+    (`attached_other`), or `unspecified`; `attached_total` counts the hadiths it
+    is attached to.
+    """
+
+    uid: str
+    speaker: Speaker = Field(default_factory=Speaker)
+    text: str = ""
+    verbatim: bool = False
+    kind: str = "classical"
+    recorded_in: RecordedIn | None = None
+    on: str = ""
+    on_narration: OnNarration | None = None
+    attached_total: int = 0
+
+
+class DorarSummary(V4Model):
+    """One dorar.net summary line: its report of `muhaddith`'s ruling in `source`.
+
+    `compiler_label` true means `hukm` is instead dorar's own label for a hadith in
+    the compiler's book, never the compiler's grade. `print_as` is the line to show,
+    with the attribution the data allows.
+    """
+
+    uid: str
+    kind: str = "dorar"
+    hukm: str = ""
+    muhaddith: str = ""
+    source: str = ""
+    print_as: str = ""
+    rawi: str = ""
+    compiler_label: bool = False
+
+
+class Judgments(V4Model):
+    """A hadith's judgments: its own sayings, the other narrations', and dorar's.
+
+    `sayings` and `dorar` are always whole; `other_sayings` is a page of
+    `other_total`, and `next_offset` is where the next one starts.
+    """
+
+    uid: str
+    sayings: list[Saying] = Field(default_factory=list)
+    other_sayings: list[Saying] = Field(default_factory=list)
+    other_total: int = 0
+    next_offset: int | None = Field(
+        default=None,
+        description="Pass as offset for more other_sayings; null on the last page.",
+    )
+    dorar: list[DorarSummary] = Field(default_factory=list)
+    build_id: str = ""
+    note: str = ""
+
+
+# --- the takhrij groups and the madar (014 M1, over /api/v4) ----------------
+
+
+class BookCounts(V4Model):
+    """One book's share of a takhrij group: its units and its servable routes."""
+
+    collection: int
+    collection_name: str = ""
+    narrations: int = 0
+    routes: int = 0
+
+
+class GroupLabel(V4Model):
+    """One matn-comparison label, and how many pairs of the group carry it."""
+
+    phrase: str
+    pairs: int = 0
+
+
+class ParallelMember(V4Model):
+    """One unit of a takhrij group, with its first printed number's citation line.
+
+    `reference` is the «مثله»/«نحوه» word the book prints instead of a matn, and
+    `reconstructed` marks a rebuilt text.
+    """
+
+    uid: str
+    collection: int
+    collection_name: str = ""
+    citation: str = ""
+    kind: str | None = None
+    has_matn: bool = False
+    reference: str | None = None
+    reconstructed: bool = False
+
+
+class MadarCompanion(V4Model):
+    """The routes that start from one Companion, and where they meet, if anywhere."""
+
+    id: str
+    name: str = ""
+    routes: int = 0
+    case: str = ""
+    madar_id: str | None = None
+
+
+class MadarMeeting(V4Model):
+    """A madar: the routes through him, his students, and whose routes meet at him."""
+
+    id: str
+    name: str = ""
+    routes: int = 0
+    students: int = 0
+    companion_ids: list[str] = Field(default_factory=list)
+
+
+class Madar(V4Model):
+    """The graph's madar of one group: a measure over its routes, never a ruling."""
+
+    case: str
+    routes: int = 0
+    unnamed_routes: int = 0
+    companions: list[MadarCompanion] = Field(default_factory=list)
+    meetings: list[MadarMeeting] = Field(default_factory=list)
+
+
+class ParallelGroup(V4Model):
+    """One takhrij group, whole; `madar` is null only when `madar_reason` says why.
+
+    The group's own uid (a tg:) is not one this server's tools take back, so it is
+    dropped here. `member_count` is the whole group's, whatever page of its
+    members the reply holds.
+    """
+
+    collections: list[BookCounts] = Field(default_factory=list)
+    labels: list[GroupLabel] = Field(default_factory=list)
+    members: list[ParallelMember] = Field(default_factory=list)
+    member_count: int = 0
+    madar: Madar | None = None
+    madar_reason: str | None = None
+
+
+class Parallels(V4Model):
+    """Every takhrij group a hadith sits in, one page of their members at a time.
+
+    The members are paged across the groups, 20 a page: `total` counts them all,
+    and `next_offset` is the next member to ask for, null on the last page.
+    """
+
+    uid: str
+    groups: list[ParallelGroup] = Field(default_factory=list)
+    build_id: str = ""
+    total: int = Field(
+        default=0, description="All members across the groups, on every page."
+    )
+    offset: int = Field(
+        default=0, description="How many members this page skipped, across the groups."
+    )
+    next_offset: int | None = Field(
+        default=None,
+        description="Pass as offset for the next page; null on the last page.",
+    )
+    note: str = ""
+
+
+# --- what the critics said about a narrator (014 M1, over /api/v4) ----------
+
+
+class CriticismItem(V4Model):
+    """One statement on a narrator, whole.
+
+    `speakers` holds the named scholars only, every one of them: a saying two
+    scholars share is never one's. An item with no speakers is a modern editor's
+    or a reporter's words, or unattributed: `kind` says which, `via` names the editor
+    or the reporter when the data does, and an unattributed one names nobody —
+    and `verbatim` false means the source page does not hold these words as they are.
+    """
+
+    uid: str
+    speakers: list[Speaker] = Field(default_factory=list)
+    via: str | None = None
+    text: str = ""
+    verbatim: bool = False
+    kind: str = ""
+    source: RecordedIn | None = None
+
+
+class NarratorCriticism(V4Model):
+    """One page of what the critics said about a narrator, as the API pages it."""
+
+    total: int = Field(description="How many items the data holds, across all pages.")
+    offset: int = Field(description="How many items this page skipped.")
+    next_offset: int | None = Field(
+        default=None,
+        description="Pass as offset for the next page; null on the last page.",
+    )
+    items: list[CriticismItem] = Field(default_factory=list)
+    note: str = ""

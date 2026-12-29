@@ -1,7 +1,7 @@
 """The Hadathna MCP server: read-only tools over Sahih al-Bukhari, or over the nine books.
 
 HADATHNA_CORPUS names the corpus: `bukhari` (the default: this server exactly as 0.2.2
-published it) or `nine` (the nine books over /api/v4, with their own six tools and
+published it) or `nine` (the nine books over /api/v4, with their own nine tools and
 their own models).
 
 Run it with `uv run hadathana-mcp` (stdio) or `uv run hadathana-mcp --http`
@@ -102,7 +102,9 @@ Tools over Sahih al-Bukhari: its hadiths, their chains, and the narrators in the
 # What nine mode tells the model instead (spec 013 §Instructions in `nine` mode): the
 # nine collections by id and name, a number never without its collection, an exact
 # phrase search that is not an absence when it misses, ids that come from this server,
-# a citation with no URL to link, and no grades. Al-Bukhari's text above is frozen by
+# a citation with no URL to link, and judgments reported as who said what — never as a
+# grade of the model's own (014 M1, since get_judgments exists). Al-Bukhari's text
+# above is frozen by
 # its own snapshot (tests/snapshots/instructions_bukhari_0.2.2.txt); these lines are
 # held one by one to the spec (tests/test_nine.py), and the book names to
 # models_nine.COLLECTIONS, the table /api/v4/collections answers.
@@ -125,8 +127,10 @@ Tools over the nine books: their hadiths, their chains, and the narrators in the
   only: an id from another site names a different man here.
 - Cite a hadith by its citation, word for word, and by its id (h:… or r:…). There is
   no Hadathana page for these results yet: write no URL.
-- These tools return no grades. The data holds judgments these tools do not expose
-  yet, so never say none exist. Being in al-Bukhari or Muslim is not a grade.
+- To say what a hadith is — sahih, weak, or what its grade is — call get_judgments
+  and report who said what, never a grade of your own. Its empty answer is no
+  judgment on that narration, which is not a grade; never say no judgment exists
+  anywhere. Being in al-Bukhari or Muslim is not a grade.
 - In a chain, the narrator who narrated FROM a person is the link just before that
   person.
 - Page with offset: pass each response's next_offset; null means there are no more
@@ -175,6 +179,15 @@ NINE_ARGUMENT_HINTS = {
     "search_narrators": "Pass name as part of the narrator's name; limit runs 1 to 50.",
     "get_narrator": "narrator_id is an n:<id> from search_narrators.",
     "get_narrator_biography": "narrator_id is an n:<id> from search_narrators.",
+    "get_judgments": (
+        "Pass id as a uid this server returned, such as h:1234.0 or r:1234.2; "
+        "search_hadiths returns each result's uid."
+    ),
+    "get_parallels": (
+        "Pass id as a uid this server returned, such as h:1234.0 or r:1234.2, and "
+        "page the members with offset=next_offset."
+    ),
+    "get_narrator_criticism": "narrator_id is an n:<id> from search_narrators.",
 }
 
 
@@ -672,8 +685,93 @@ def nine_quote_note(count: int, scope: Mapping[str, Any], build_id: str) -> str:
     )
 
 
+# get_parallels pages the members, never the groups: a group is read whole or not at
+# all, and one page holds 20 members — the page the nine tools already keep
+# (HADITH_PAGE_MAX) and /api/v4 itself keeps for criticism (limit 20 by default,
+# app/routers/v4.py line 693, read 2026-12-29). The tests pin the cut and the group
+# left whole.
+PARALLELS_MEMBER_PAGE = 20
+# get_judgments keeps a narration's own sayings and dorar's rows whole and pages the
+# other narrations': the largest group holds 50 of them, 19,000 characters
+# (h:2554.1, read 2026-12-29).
+OTHER_SAYINGS_PAGE = 20
+
+
+def judgments_note(reply: models_nine.Judgments) -> str:
+    """What a judgments reply means, and what it never is, in a few sentences."""
+    uid = reply.uid
+    if not (reply.sayings or reply.other_total or reply.dorar):
+        return (
+            f"The data holds no judgment on {uid}: a fact about the data, not a grade — "
+            "it says neither sahih nor weak. Report the absence as data — never a grade "
+            "of your own — and never say no judgment exists anywhere: the books hold "
+            "judgments these results do not name."
+        )
+    note = ""
+    if not reply.sayings:
+        note += f"The data holds no saying filed under {uid} itself. "
+    note += (
+        "Report each saying as the words of the scholar it names, in the book "
+        "recorded_in records it in — verbatim false means a summary, never his own "
+        "words — and say which narration it is on, as `on` and on_narration give it. "
+    )
+    if reply.other_total:
+        note += (
+            "other_sayings are filed under other narrations of the hadith, not this "
+            "one: never report them as said of this one. "
+        )
+    if reply.dorar:
+        note += (
+            "A dorar row is dorar.net's report of its muhaddith's ruling; show it as "
+            "print_as gives it. With compiler_label it is dorar's own label for the "
+            "compiler's book, never the compiler's grade. "
+        )
+    if reply.next_offset is not None:
+        note += f"For more other_sayings pass offset={reply.next_offset}. "
+    return note + "You report who said what: never a grade of your own."
+
+
+def parallels_note(uid: str, held: bool, next_offset: int | None) -> str:
+    """What a parallels reply holds, and what its madar never is, in a sentence."""
+    if not held:
+        return (
+            f"The data holds no takhrij group for {uid}: a fact about the data, not "
+            "a verdict on the hadith, and no grade follows from it. For what the "
+            f"critics said, call get_judgments(id={uid})."
+        )
+    note = (
+        "The madar is the graph's own measure of where the group's routes meet — "
+        "never a ruling, and never a grade. Each group's member_count is the whole "
+        "group's; this page holds the members its offset names."
+    )
+    if next_offset is not None:
+        note += (
+            f" The members are paged {PARALLELS_MEMBER_PAGE} at a time; pass "
+            f"offset={next_offset} for the next ones."
+        )
+    return note
+
+
+def criticism_note(uid: str, total: int) -> str:
+    """What a criticism reply means, and what it never is, in a sentence or two."""
+    if total:
+        return (
+            "Report each statement with every speaker it names: a saying several "
+            "scholars share belongs to all of them, never one of them. verbatim "
+            "false means the page does not hold these words as they are. An "
+            "item with no speakers is an editor's or a reporter's words, whom via "
+            "names when the data does, or unattributed: say so, and name nobody. These are sayings about the narrator, not a rank of this "
+            "server's."
+        )
+    return (
+        f"The data holds no criticism of {uid}: a fact about the data, not a rank — "
+        "neither thiqa nor weak follows from it, and no grade of your own either. "
+        f"The narrator's own profile is get_narrator(narrator_id={uid})."
+    )
+
+
 def add_nine_tools(mcp: HadathnaServer) -> None:
-    """Register the six nine-mode tools over /api/v4 (spec 013 §Phase 1).
+    """Register the nine-mode tools over /api/v4 (spec 013 §Phase 1; 014 M1 adds three).
 
     Every read is `HadathnaAPI.read`, so a 404's sentence about the data and a 503's
     reason reach the model; every reply is a `models_nine` class, so no shape carries a
@@ -1101,6 +1199,205 @@ def add_nine_tools(mcp: HadathnaServer) -> None:
                 models_nine.BiographyEntry.model_validate(entry)
                 for entry in page.get("items") or []
             ],
+        )
+
+    @tool("أقوال العلماء على الحديث")
+    @capped
+    async def get_judgments(
+        ctx: Context[AppContext],
+        id: Annotated[
+            str,
+            Field(
+                description=(
+                    "A uid this server returned, such as h:1234.0 or r:1234.2; "
+                    "search_hadiths returns each result's uid."
+                )
+            ),
+        ],
+        offset: Annotated[
+            int,
+            Field(
+                ge=0,
+                description=(
+                    "other_sayings to skip: 0 for the first page, then the previous "
+                    "response's next_offset."
+                ),
+            ),
+        ] = 0,
+    ) -> models_nine.Judgments:
+        """Get what the critics said about one hadith: each judgment with its attribution.
+
+        The answer to a sahih-or-weak question. Call it whenever the user asks what a
+        hadith's grade is, after finding the hadith's uid, and report who said what:
+        each saying's scholar, his own words or the encyclopedia's summary of them
+        (verbatim says which), the book that records them, and which narration the
+        saying is on — sayings are filed under this narration and on says whether each
+        was said of it, of the other one on_narration names, or is only attached to
+        it; other_sayings are filed under the other members of its groups. A dorar row is dorar.net's report of
+        the ruling of the muhaddith it names; a row marked compiler_label is dorar's
+        own label for the compiler's book, never the compiler's grade. Show either
+        as its print_as gives it.
+
+        Report the sayings and let the user weigh them — never a grade of your own.
+        An empty reply is the data's own fact, that it holds no judgment on this
+        narration, which is not a grade: never say no judgment exists anywhere, and
+        never answer from the book the hadith sits in — being in al-Bukhari or Muslim
+        is not a grade.
+
+        id is a uid this server returned, such as h:1234.0 or r:1234.2;
+        search_hadiths returns each result's uid.
+        """
+        uid = hadith_uid(id)
+        data = await api_of(ctx).read(
+            f"/api/v4/hadiths/{uid}/judgments", tool="get_judgments"
+        )
+        reply = models_nine.Judgments.model_validate(data)
+        reply.other_total = len(reply.other_sayings)
+        if offset and offset >= reply.other_total:
+            raise ToolError(
+                f"offset {offset} is past the end: {uid} holds {reply.other_total} "
+                "other_sayings. Pass 0, or the previous response's next_offset."
+            )
+        end = offset + OTHER_SAYINGS_PAGE
+        reply.other_sayings = reply.other_sayings[offset:end]
+        reply.next_offset = end if end < reply.other_total else None
+        reply.note = judgments_note(reply)
+        return reply
+
+    @tool("مجموعات التخريج والمدار")
+    @capped
+    async def get_parallels(
+        ctx: Context[AppContext],
+        id: Annotated[
+            str,
+            Field(
+                description=(
+                    "A uid this server returned, such as h:1234.0 or r:1234.2; "
+                    "search_hadiths returns each result's uid."
+                )
+            ),
+        ],
+        offset: Annotated[
+            int,
+            Field(
+                ge=0,
+                description=(
+                    "Members to skip, across the groups: 0 for the first page, then "
+                    "the previous response's next_offset."
+                ),
+            ),
+        ] = 0,
+    ) -> models_nine.Parallels:
+        """Get a hadith's takhrij groups: the books that carry it, the member narrations, the madar.
+
+        Each group is one takhrij group: the books it spans with each book's
+        narrations and routes, the matn-comparison labels, and the member units with
+        the data's own citations — a member's reference is the «مثله»/«نحوه» word a
+        book prints instead of a matn. The madar is the graph's own measure of where
+        the routes meet — never a ruling, and never a grade; madar null with its
+        madar_reason says the graph behind it is not loaded, not that the routes do
+        not meet.
+
+        The members are paged across the groups, 20 at a time: total counts them
+        all, and next_offset names the next member to ask for, null on the last
+        page. A page shows only the groups its members fall in; each group keeps its
+        counts, its labels and its madar whole, and member_count stays the whole
+        group's.
+
+        id is a uid this server returned, such as h:1234.0 or r:1234.2;
+        search_hadiths returns each result's uid.
+        """
+        uid = hadith_uid(id)
+        data = await api_of(ctx).read(
+            f"/api/v4/hadiths/{uid}/parallels", tool="get_parallels"
+        )
+        groups = [
+            models_nine.ParallelGroup.model_validate(group)
+            for group in data.get("groups") or []
+        ]
+        total = sum(len(group.members) for group in groups)
+        if offset > 0 and offset >= total:
+            raise ToolError(
+                f"offset {offset} is past the end: {uid} holds {total} member(s) "
+                "across its groups. Pass 0, or the previous response's next_offset."
+            )
+        window_end = min(offset + PARALLELS_MEMBER_PAGE, total)
+        paged: list[models_nine.ParallelGroup] = []
+        start = 0
+        for group in groups:
+            end = start + len(group.members)
+            members = group.members[
+                max(offset - start, 0) : max(window_end - start, 0)
+            ]
+            if members or (start == end and not offset):
+                paged.append(
+                    group.model_copy(
+                        update={"members": members, "member_count": end - start}
+                    )
+                )
+            start = end
+        next_offset = offset + PARALLELS_MEMBER_PAGE
+        next_offset = next_offset if next_offset < total else None
+        return models_nine.Parallels(
+            uid=str(data.get("uid") or uid),
+            groups=paged,
+            build_id=str(data.get("build_id") or ""),
+            total=total,
+            offset=offset,
+            next_offset=next_offset,
+            note=parallels_note(uid, bool(groups), next_offset),
+        )
+
+    @tool("أقوال العلماء في الراوي")
+    @capped
+    async def get_narrator_criticism(
+        ctx: Context[AppContext],
+        narrator_id: Annotated[
+            str, Field(description="An n:<id> from search_narrators on this server.")
+        ],
+        offset: Annotated[
+            int,
+            Field(
+                ge=0,
+                description=(
+                    "Statements to skip: 0 for the first page, then the previous "
+                    "response's next_offset."
+                ),
+            ),
+        ] = 0,
+    ) -> models_nine.NarratorCriticism:
+        """Get what the critics said about a narrator: each statement with every speaker it names.
+
+        narrator_id is an n:<id> from search_narrators on this server. Each item is
+        one statement whole: every scholar it is by — a saying several scholars share
+        names them all, never one of them — its words, whether they are the page's
+        own (verbatim), and the book that records them (source). An item with no
+        speakers is a modern editor's or a reporter's words, whom via names when the
+        data does, or unattributed, which names nobody; kind says which.
+
+        These are the critics' own statements, the jarh and the ta'dil together:
+        report them as sayings with their speakers, never as a rank of this
+        server's. The narrator's profile is get_narrator(narrator_id=...), and his
+        classical biography is get_narrator_biography(narrator_id=...).
+
+        Page with offset=next_offset; null means no more statements.
+        """
+        uid = narrator_uid(narrator_id)
+        page = await api_of(ctx).read(
+            f"/api/v4/narrators/{uid}/criticism",
+            tool="get_narrator_criticism",
+            offset=offset,
+        )
+        total = int(page.get("total") or 0)
+        return models_nine.NarratorCriticism(
+            total=total,
+            offset=offset,
+            next_offset=page.get("next_offset"),
+            items=[
+                models_nine.CriticismItem.model_validate(item)
+                for item in page.get("items") or []
+            ],
+            note=criticism_note(uid, total),
         )
 
 

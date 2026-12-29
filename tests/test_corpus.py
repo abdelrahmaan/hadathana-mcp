@@ -1,9 +1,9 @@
 """The corpus mode: bukhari (the default, 0.2.2) or nine, and the nine-mode probe.
 
 `HADATHNA_CORPUS` is read once at startup. In nine mode the server GETs
-/api/v4/collections once, logs its build_id, publishes the six nine-book tools
-(013 T11) and never falls back to /api/v3; if that probe fails the server still runs,
-and /health says so with a non-200.
+/api/v4/collections once, logs its build_id, publishes the nine nine-book tools
+(013 T11, 014 M1) and never falls back to /api/v3; if that probe fails the server
+still runs, and /health says so with a non-200.
 """
 
 import logging
@@ -142,26 +142,32 @@ async def test_the_environment_picks_the_mode_of_the_server(monkeypatch):
 
     assert sorted(tool.name for tool in tools) == [
         "get_hadith",
+        "get_judgments",
         "get_narrator",
         "get_narrator_biography",
+        "get_narrator_criticism",
+        "get_parallels",
         "search_hadiths",
         "search_narrators",
         "verify_quote",
-    ], "nine mode publishes its own six tools"
+    ], "nine mode publishes its own nine tools"
 
 
-# --- nine mode: six tools, one probe, the build_id in the log --------------
+# --- nine mode: nine tools, one probe, the build_id in the log --------------
 
 
-async def test_nine_mode_registers_its_six_tools_and_its_instructions(connect):
+async def test_nine_mode_registers_its_nine_tools_and_its_instructions(connect):
     async with connect(probe_answers, mode="nine") as client:
         tools = (await client.list_tools()).tools
         instructions = client.instructions
 
     assert sorted(tool.name for tool in tools) == [
         "get_hadith",
+        "get_judgments",
         "get_narrator",
         "get_narrator_biography",
+        "get_narrator_criticism",
+        "get_parallels",
         "search_hadiths",
         "search_narrators",
         "verify_quote",
